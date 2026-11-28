@@ -26,8 +26,8 @@ Technical details and math definitions are documented in [docs/DR_SPEC.md](docs/
 <summary>Example foo_dr.txt output</summary>
 
 ```text
-fooyin 0.15.1 / DR Meter v0.1.1
-log date: 2026-11-26 20:14:13
+fooyin 0.15.1 / DR Meter v0.2.0
+log date: 2026-11-27 22:58:46
 
 --------------------------------------------------------------------------------
 Analyzed: Kimiko Ishizaka / J.S. Bach: "Open" Goldberg Variations, BWV 988 (Piano)
@@ -78,10 +78,28 @@ Raw file: [docs/foo_dr_example.txt](docs/foo_dr_example.txt)
 
 | Platform / Method | Instructions |
 | --- | --- |
+| Prebuilt (Ubuntu 24.04) | [Prebuilt (Ubuntu 24.04)](#prebuilt-ubuntu-2404) |
 | Arch Linux | [Arch Linux (and derivatives such as CachyOS, Manjaro)](#arch-linux-and-derivatives-such-as-cachyos-manjaro) |
 | Fedora 45+ | [Fedora (45+ with native `fooyin-devel` 0.15.1)](#fedora-45-with-native-fooyin-devel-0151) |
 | Ubuntu 24.04 SDK | [Ubuntu 24.04 (using Fooyin's official Linux SDK)](#ubuntu-2404-using-fooyins-official-linux-sdk) |
-| `.fyplugin` Bundle | [Building a `.fyplugin` Bundle (GUI Install / AppImage / Flatpak)](#building-a-fyplugin-bundle-gui-install--appimage--flatpak) |
+| `.fyplugin` Bundle | [Building a `.fyplugin` Bundle (GUI Install / AppImage)](#building-a-fyplugin-bundle-gui-install--appimage) |
+
+### Prebuilt (Ubuntu 24.04)
+
+Download the `.fyplugin` bundle and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases/latest), verify the checksum, and install in Fooyin via **Settings → Plugins → Install...**:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+```
+
+This prebuilt bundle targets the **Ubuntu 24.04 / Fooyin 0.15.1 / Qt 6.4 (`x86_64`)** ABI only and will **not** load on Arch Linux, Fedora, or Flatpak — build from source on those systems.
+
+### Clone the repository
+
+```bash
+git clone https://github.com/husubtw/fooyin-drmeter.git
+cd fooyin-drmeter
+```
 
 ### Arch Linux (and derivatives such as CachyOS, Manjaro)
 
@@ -130,7 +148,7 @@ cmake --install build-release --prefix ~/.local
 
 These package names and the official SDK tarball target Ubuntu 24.04 (`noble`) SONAMEs; Debian 13 and other derivatives need matching distro packages or a local Fooyin build.
 
-### Building a `.fyplugin` Bundle (GUI Install / AppImage / Flatpak)
+### Building a `.fyplugin` Bundle (GUI Install / AppImage)
 
 ```bash
 cmake -S . -B build-bundle -G Ninja \
@@ -142,12 +160,18 @@ cmake --build build-bundle --target package_plugin
 
 (Pass `-DCMAKE_PREFIX_PATH="$PWD/fooyin-sdk"` when building against the SDK tarball.)
 
-This produces `build-bundle/fooyin-drmeter-linux-x64.fyplugin`, which can be installed via Fooyin's plugin installer. Fooyin extracts user plugins to `~/.local/lib/fooyin/plugins` for native packages and AppImage, and `~/.var/app/org.fooyin.fooyin/.local/lib/fooyin/plugins` for Flatpak. The bundle must still match the target Fooyin/Qt 6 ABI.
+This produces `build-bundle/fooyin-drmeter-linux-x64.fyplugin`, which can be installed via Fooyin's plugin installer (**Settings → Plugins → Install...**) into `~/.local/lib/fooyin/plugins` for native packages and AppImage; the bundle must still match the target Fooyin/Qt 6 ABI. A `.fyplugin` bundle built on the host system will not work in Flatpak — Flatpak requires building inside the matching `org.kde.Sdk` runtime.
 
 ### Run Without Installing
 
 ```bash
 FOOYIN_PLUGIN_PATH="$PWD/build-release" fooyin
+```
+
+### Uninstall
+
+```bash
+rm -f ~/.local/lib/fooyin/plugins/fyplugin_drmeter.so
 ```
 
 ## Usage
