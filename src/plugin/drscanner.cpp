@@ -1,3 +1,15 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Copyright © 2026, husubtw
+ *
+ * Portions adapted (2026) from Fooyin (https://github.com/fooyin/fooyin):
+ *   - CUE/segment frame slicing helpers (src/core/engine/verification/audioverifier.cpp)
+ *   - Channel position label mapping (src/core/engine/audioformat.cpp)
+ *   - Worker/scanner concurrency pattern (src/plugins/rgscanner/)
+ * Copyright © 2024, 2026, Luke Taylor <luket@pm.me>
+ */
+
 #include "plugin/drscanner.h"
 
 #include "core/dranalyzer.h"

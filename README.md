@@ -207,6 +207,8 @@ cmake --build build-core && ctest --test-dir build-core --output-on-failure
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for formatting/lint checks and [docs/DR_SPEC.md](docs/DR_SPEC.md) for the full technical specification.
 
-## License
+## License & Acknowledgments
 
-Licensed under `GPL-3.0-or-later`. See [LICENSE](LICENSE).
+- **License:** Licensed under `GPL-3.0-or-later`. See [LICENSE](LICENSE).
+- **Fooyin:** Built against [Fooyin](https://github.com/fooyin/fooyin) (`GPL-3.0-or-later`, Copyright © Luke Taylor). Portions of `src/plugin/drscanner.cpp` (CUE/segment frame slicing helpers, channel position label mapping, and scanner worker pattern) and `.clang-format` are adapted from Fooyin.
+- **Compatibility note:** `fooyin-drmeter` is an independent open-source implementation targeting compatibility with TT DR14 measurement conventions and foobar2000's `foo_dr_meter v1.0.8` / `dr.loudness-war.info` log format; it is not affiliated with or endorsed by Pleasurize Music Foundation or the authors of `foo_dr_meter`.
