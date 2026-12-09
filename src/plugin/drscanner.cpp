@@ -536,8 +536,9 @@ void DrScanner::startScan(const TrackList& tracks, const QString& groupingPatter
 {
     m_cancelled       = false;
     m_terminalEmitted = false;
-    QMetaObject::invokeMethod(m_worker.get(), [this, tracks, groupingPattern, token = m_worker->prepareWork()] {
-        m_worker->scan(tracks, groupingPattern, token);
+    DrWorker* worker  = m_worker.get();
+    QMetaObject::invokeMethod(worker, [worker, tracks, groupingPattern, token = worker->prepareWork()] {
+        worker->scan(tracks, groupingPattern, token);
     });
 }
 

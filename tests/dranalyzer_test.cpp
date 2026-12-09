@@ -373,5 +373,15 @@ TEST(DrAnalyzerTest, NonFiniteSamplesAreIgnoredWithoutNaNOrSortUB)
     EXPECT_TRUE(std::isinf(allBadRes.peakDb) && allBadRes.peakDb < 0.0);
     EXPECT_TRUE(std::isinf(allBadRes.rmsDb) && allBadRes.rmsDb < 0.0);
 }
+
+TEST(DrAnalyzerTest, RejectsOverflowingFrameCountWithoutOutOfBoundsRead)
+{
+    DrAnalyzer analyzer{48000, 2};
+    const std::vector<double> smallPcm(8U, 0.5);
+    const size_t overflowingFrames = (std::numeric_limits<size_t>::max() / 2U) + 1U;
+
+    analyzer.process(smallPcm, overflowingFrames);
+    EXPECT_EQ(analyzer.totalFrames(), 0U);
+}
 } // namespace
 } // namespace Fooyin::DrMeter

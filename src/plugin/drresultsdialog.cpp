@@ -22,6 +22,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QTableView>
 #include <QVBoxLayout>
@@ -33,6 +34,33 @@ using namespace Qt::StringLiterals;
 
 namespace Fooyin::DrMeter {
 namespace {
+void showNotificationBox(QWidget* parent, QMessageBox::Icon icon, const QString& title, const QString& text)
+{
+    auto* box = new QMessageBox{icon, title, text, QMessageBox::Ok, parent};
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setWindowModality(Qt::WindowModal);
+    box->open();
+}
+
+QString promptSaveLogFile(QWidget* parent, const QString& title, const QString& defaultPath, const QString& filter)
+{
+    QPointer<QFileDialog> dialog{new QFileDialog{parent, title}};
+    dialog->setAcceptMode(QFileDialog::AcceptSave);
+    dialog->setFileMode(QFileDialog::AnyFile);
+    dialog->setNameFilter(filter);
+    dialog->selectFile(defaultPath);
+
+    QString selectedPath;
+    if(dialog->exec() == QDialog::Accepted && dialog) {
+        const QStringList files = dialog->selectedFiles();
+        if(!files.isEmpty()) {
+            selectedPath = files.front();
+        }
+    }
+    delete dialog.data();
+    return selectedPath;
+}
+
 bool confirmMultiAlbumLogWrite(QWidget* parent, const std::vector<LogWriteTarget>& targets)
 {
     int overwriteCount = 0;
@@ -49,10 +77,10 @@ bool confirmMultiAlbumLogWrite(QWidget* parent, const std::vector<LogWriteTarget
         }
     }
 
-    QDialog dialog{parent};
-    dialog.setWindowTitle(QObject::tr("Write DR Logs"));
-    dialog.setModal(true);
-    dialog.resize(620, 340);
+    QPointer<QDialog> dialog{new QDialog{parent}};
+    dialog->setWindowTitle(QObject::tr("Write DR Logs"));
+    dialog->setModal(true);
+    dialog->resize(620, 340);
 
     const QString summaryText
         = overwriteCount > 0
@@ -61,27 +89,29 @@ bool confirmMultiAlbumLogWrite(QWidget* parent, const std::vector<LogWriteTarget
                   .arg(overwriteCount)
             : QObject::tr("Write %1 log file(s)?").arg(targets.size());
 
-    auto* summaryLabel = new QLabel(summaryText, &dialog);
+    auto* summaryLabel = new QLabel(summaryText, dialog);
     summaryLabel->setWordWrap(true);
 
-    auto* pathList = new QPlainTextEdit(&dialog);
+    auto* pathList = new QPlainTextEdit(dialog);
     pathList->setReadOnly(true);
     pathList->setLineWrapMode(QPlainTextEdit::NoWrap);
     pathList->setPlainText(lines.join(u'\n'));
 
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Yes | QDialogButtonBox::Cancel, &dialog);
+    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Yes | QDialogButtonBox::Cancel, dialog);
     if(auto* yesBtn = buttonBox->button(QDialogButtonBox::Yes)) {
         yesBtn->setText(QObject::tr("Write Logs"));
     }
-    QObject::connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    QObject::connect(buttonBox, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    QObject::connect(buttonBox, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 
-    auto* layout = new QVBoxLayout(&dialog);
+    auto* layout = new QVBoxLayout(dialog);
     layout->addWidget(summaryLabel);
     layout->addWidget(pathList, 1);
     layout->addWidget(buttonBox);
 
-    return dialog.exec() == QDialog::Accepted;
+    const int result = dialog->exec();
+    delete dialog.data();
+    return result == QDialog::Accepted;
 }
 } // namespace
 
@@ -230,7 +260,8 @@ void DrResultsDialog::onUpdateFileTags()
         QObject::connect(m_tagWriter, &DrTagWriter::finished, this, [this](const DrTagWriteSummary& result) {
             m_updateTagsButton->setEnabled(m_hasValidAlbums && m_library != nullptr && m_audioLoader != nullptr);
             if(!result.cancelled) {
-                QMessageBox::information(this, tr("DR Meter — Update File Tags"), result.formatSummary());
+                showNotificationBox(this, QMessageBox::Information, tr("DR Meter — Update File Tags"),
+                                    result.formatSummary());
             }
         });
     }
@@ -267,16 +298,17 @@ void DrResultsDialog::onWriteLog()
         const QString cleanDir    = defaultDir.trimmed().isEmpty() ? QDir::currentPath() : QDir::cleanPath(defaultDir);
         const QString defaultPath = QDir{cleanDir}.filePath(logFileName);
 
-        const QString selectedPath = QFileDialog::getSaveFileName(this, tr("Write DR Log"), defaultPath,
-                                                                  tr("Text Files (*.txt);;All Files (*)"));
-        if(selectedPath.isEmpty()) {
+        const QPointer<DrResultsDialog> self{this};
+        const QString selectedPath
+            = promptSaveLogFile(this, tr("Write DR Log"), defaultPath, tr("Text Files (*.txt);;All Files (*)"));
+        if(!self || selectedPath.isEmpty()) {
             return;
         }
 
         const std::string content = DrLogFormatter::formatAlbumLog(validAlbums.front(), options);
         QString err;
         if(!DrLogExporter::writeSingleLogFile(selectedPath, content, &err)) {
-            QMessageBox::warning(this, tr("Write DR Log Failed"), err);
+            showNotificationBox(this, QMessageBox::Warning, tr("Write DR Log Failed"), err);
         }
         return;
     }
@@ -286,7 +318,8 @@ void DrResultsDialog::onWriteLog()
         return;
     }
 
-    if(!confirmMultiAlbumLogWrite(this, targets)) {
+    const QPointer<DrResultsDialog> self{this};
+    if(!confirmMultiAlbumLogWrite(this, targets) || !self) {
         return;
     }
 
@@ -296,11 +329,11 @@ void DrResultsDialog::onWriteLog()
                                     .arg(outcome.writtenFiles)
                                     .arg(outcome.failedFiles)
                                     .arg(outcome.errors.join(u'\n'));
-        QMessageBox::warning(this, tr("Write DR Logs"), message);
+        showNotificationBox(this, QMessageBox::Warning, tr("Write DR Logs"), message);
     }
     else {
-        QMessageBox::information(this, tr("Write DR Logs"),
-                                 tr("Successfully wrote %1 log file(s).").arg(outcome.writtenFiles));
+        showNotificationBox(this, QMessageBox::Information, tr("Write DR Logs"),
+                            tr("Successfully wrote %1 log file(s).").arg(outcome.writtenFiles));
     }
 }
 
@@ -336,9 +369,10 @@ void DrResultsDialog::onHeaderSectionClicked(int logicalIndex)
 void DrResultsDialog::onTableContextMenu(const QPoint& pos)
 {
     updateCopySelectionActionState();
-    QMenu menu{this};
-    menu.addAction(m_copySelectionAction);
-    menu.exec(m_tableView->viewport()->mapToGlobal(pos));
+    QPointer<QMenu> menu{new QMenu{this}};
+    menu->addAction(m_copySelectionAction);
+    menu->exec(m_tableView->viewport()->mapToGlobal(pos));
+    delete menu.data();
 }
 
 void DrResultsDialog::onCopySelection()

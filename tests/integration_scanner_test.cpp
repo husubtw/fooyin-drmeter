@@ -18,6 +18,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QPromise>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
 
@@ -462,6 +463,16 @@ TEST(DrAlbumGrouperTest, HandlesArchiveRemoteVirtualMalformedAndPathlessTracksSa
 
 TEST(DrTagWriterTest, EnforcesSafetyGuardsPreservesTagsAndReportsSummary)
 {
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+
+    const QString cuePath = tempDir.filePath(u"image.cue"_s);
+    {
+        QFile cueFile{cuePath};
+        ASSERT_TRUE(cueFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        cueFile.write("FILE \"image.flac\" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n");
+    }
+
     auto loader = std::make_shared<AudioLoader>();
     loader->addReader(u"WritableStub"_s,
                       []() { return std::make_unique<StubAudioReader>(QStringList{u"flac"_s, u"dsf"_s}, true); });
@@ -475,8 +486,11 @@ TEST(DrTagWriterTest, EnforcesSafetyGuardsPreservesTagsAndReportsSummary)
     Track writableDsf{u"/music/02.dsf"_s};
     writableDsf.setTitle(u"DSF Track"_s);
 
-    Track externalCue{u"/music/image.flac"_s, 1};
-    externalCue.setCuePath(u"/music/image.cue"_s);
+    Track externalCue{tempDir.filePath(u"image.flac"_s), 1};
+    externalCue.setCuePath(cuePath);
+
+    Track missingExternalCue{u"/music/missing.flac"_s, 1};
+    missingExternalCue.setCuePath(u"/music/missing.cue"_s);
 
     Track embeddedCue{u"/music/embedded.flac"_s, 1};
     embeddedCue.setCuePath(u"Embedded"_s);
@@ -489,14 +503,23 @@ TEST(DrTagWriterTest, EnforcesSafetyGuardsPreservesTagsAndReportsSummary)
     Track remote{u"https://example.com/stream.flac"_s};
     ASSERT_TRUE(remote.isRemote());
 
+    Track virtualTrack{u"subsonic://server/track/42.flac"_s};
+    ASSERT_TRUE(virtualTrack.isVirtual());
+
     Track readOnlyApe{u"/music/readonly.ape"_s};
 
-    // Confirm AudioLoader::canWriteMetadata() alone returns true for CUE (the exact hazard we guard against)
+    // In Fooyin 0.16.0+, AudioLoader::canWriteMetadata() returns true for existing writable external CUE files and
+    // embedded CUE containers (and false for non-existent CUE files), yet CueDocument rejects space-containing REM
+    // field names ("DYNAMIC RANGE" / "ALBUM DYNAMIC RANGE"), so isTrackTagWritable() must still skip all CUE tracks.
     EXPECT_TRUE(loader->canWriteMetadata(externalCue));
+    EXPECT_FALSE(loader->canWriteMetadata(missingExternalCue));
+    EXPECT_TRUE(loader->canWriteMetadata(embeddedCue));
     EXPECT_FALSE(isTrackTagWritable(externalCue, *loader));
+    EXPECT_FALSE(isTrackTagWritable(missingExternalCue, *loader));
     EXPECT_FALSE(isTrackTagWritable(embeddedCue, *loader));
     EXPECT_FALSE(isTrackTagWritable(archived, *loader));
     EXPECT_FALSE(isTrackTagWritable(remote, *loader));
+    EXPECT_FALSE(isTrackTagWritable(virtualTrack, *loader));
     EXPECT_FALSE(isTrackTagWritable(readOnlyApe, *loader));
     EXPECT_TRUE(isTrackTagWritable(writableFlac, *loader));
     EXPECT_TRUE(isTrackTagWritable(writableDsf, *loader));
@@ -518,11 +541,12 @@ TEST(DrTagWriterTest, EnforcesSafetyGuardsPreservesTagsAndReportsSummary)
     addTrack(embeddedCue, 13);
     addTrack(archived, 11);
     addTrack(remote, 10);
+    addTrack(virtualTrack, 9);
     addTrack(readOnlyApe, 12);
 
     const auto prepared = prepareTagUpdates({album}, *loader);
     ASSERT_EQ(prepared.tracksToWrite.size(), 2U);
-    EXPECT_EQ(prepared.skippedCount, 5);
+    EXPECT_EQ(prepared.skippedCount, 6);
 
     const Track& outFlac = prepared.tracksToWrite[0];
     EXPECT_EQ(outFlac.filepath(), u"/music/01.flac"_s);
@@ -552,9 +576,9 @@ TEST(DrTagWriterTest, EnforcesSafetyGuardsPreservesTagsAndReportsSummary)
     EXPECT_EQ(library.lastWrittenTracks.size(), 2U);
     EXPECT_EQ(captured.updated, 2);
     EXPECT_EQ(captured.failed, 0);
-    EXPECT_EQ(captured.skipped, 5);
+    EXPECT_EQ(captured.skipped, 6);
     EXPECT_FALSE(captured.cancelled);
-    EXPECT_EQ(captured.formatSummary(), u"Updated 2 files, skipped 5 (CUE/read-only)"_s);
+    EXPECT_EQ(captured.formatSummary(), u"Updated 2 files, skipped 6 (CUE/read-only)"_s);
 
     // Verify destructor safely cancels an in-flight WriteRequest without crashing
     library.deferCompletion = true;
@@ -564,6 +588,73 @@ TEST(DrTagWriterTest, EnforcesSafetyGuardsPreservesTagsAndReportsSummary)
         EXPECT_TRUE(inflightWriter.isRunning());
     }
     EXPECT_TRUE(library.cancelCalled);
+}
+
+TEST(DrTagWriterTest, SkipsMultiTrackCueBatchSafelyWithoutCallingLibrary)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+
+    const QString cuePath = tempDir.filePath(u"album.cue"_s);
+    {
+        QFile cueFile{cuePath};
+        ASSERT_TRUE(cueFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        cueFile.write("TITLE \"CUE Album\"\nFILE \"album.flac\" WAVE\n"
+                      "  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n"
+                      "  TRACK 02 AUDIO\n    INDEX 01 03:00:00\n"
+                      "  TRACK 03 AUDIO\n    INDEX 01 06:00:00\n");
+    }
+
+    auto loader = std::make_shared<AudioLoader>();
+    loader->addReader(u"WritableStub"_s,
+                      []() { return std::make_unique<StubAudioReader>(QStringList{u"flac"_s}, true); });
+
+    const auto buildCueAlbum = [&](const QString& audioPath, const QString& trackCuePath, int count, int officialDr) {
+        ScannedAlbum album;
+        album.album.officialDr = officialDr;
+        for(int idx = 1; idx <= count; ++idx) {
+            Track subsong{audioPath, idx};
+            subsong.setCuePath(trackCuePath);
+            subsong.setTrackNumber(QString::number(idx));
+            EXPECT_TRUE(loader->canWriteMetadata(subsong));
+            EXPECT_FALSE(isTrackTagWritable(subsong, *loader));
+
+            ScannedTrack st;
+            st.track         = std::move(subsong);
+            st.dr.trackDrInt = officialDr;
+            st.ok            = true;
+            album.tracks.push_back(std::move(st));
+        }
+        return album;
+    };
+
+    const ScannedAlbum externalCueAlbum = buildCueAlbum(tempDir.filePath(u"album.flac"_s), cuePath, 3, 12);
+    const ScannedAlbum embeddedCueAlbum = buildCueAlbum(tempDir.filePath(u"embedded.flac"_s), u"Embedded"_s, 2, 13);
+
+    const auto prepared = prepareTagUpdates({externalCueAlbum, embeddedCueAlbum}, *loader);
+    EXPECT_TRUE(prepared.tracksToWrite.empty());
+    EXPECT_EQ(prepared.skippedCount, 5);
+
+    FakeMusicLibrary library;
+    DrTagWriter writer{&library, loader};
+
+    int finishedCount = 0;
+    DrTagWriteSummary captured;
+    QObject::connect(&writer, &DrTagWriter::finished, [&](const DrTagWriteSummary& summary) {
+        ++finishedCount;
+        captured = summary;
+    });
+
+    writer.writeTags({externalCueAlbum, embeddedCueAlbum});
+
+    EXPECT_EQ(finishedCount, 1);
+    EXPECT_EQ(library.writeCallCount, 0);
+    EXPECT_FALSE(writer.isRunning());
+    EXPECT_EQ(captured.updated, 0);
+    EXPECT_EQ(captured.failed, 0);
+    EXPECT_EQ(captured.skipped, 5);
+    EXPECT_FALSE(captured.cancelled);
+    EXPECT_EQ(captured.formatSummary(), u"Updated 0 files, skipped 5 (CUE/read-only)"_s);
 }
 
 TEST(DrScannerCancellationTest, CooperativeStopTokenCancelsPromptlyAndJoinsCleanly)
@@ -1649,6 +1740,15 @@ TEST(DrSettingsTest, VerboseDialogDefaultPersistenceAndAdvancedSettingsRegistry)
 
 int main(int argc, char** argv)
 {
+    const QTemporaryDir configDir{QDir::tempPath() + u"/fooyin-drmeter-test-config-XXXXXX"_s};
+    if(configDir.isValid()) {
+        qputenv("XDG_CONFIG_HOME", configDir.path().toUtf8());
+    }
+    else {
+        qunsetenv("XDG_CONFIG_HOME");
+    }
+    QStandardPaths::setTestModeEnabled(true);
+
     QCoreApplication app{argc, argv};
     Fooyin::ScriptRegistry::instance().finalise();
     ::testing::InitGoogleTest(&argc, argv);

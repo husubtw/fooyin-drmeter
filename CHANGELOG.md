@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Target Fooyin `0.16.0` (`FOOYIN_MIN_VERSION = 0.16.0`) in `CMakeLists.txt`, CI workflows (Arch Linux, Ubuntu 24.04 Linux SDK, Fedora 45), release bundle workflow, issue template, `README.md`, and `docs/DR_SPEC.md`.
+- `DrTagWriter`: add defensive `!track.isVirtual()` guard to `isTrackTagWritable()` and document why CUE tracks remain skipped on Fooyin `0.16.0` (CUE `REM` field names disallow spaces, rejecting `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE`).
+- `DrScanner`: avoid capturing `this` across threads in `DrScanner::startScan()` (`QMetaObject::invokeMethod` captures `DrWorker*` directly).
+- `tests/integration_scanner_test.cpp`: isolate `XDG_CONFIG_HOME` (`QTemporaryDir`) and enable `QStandardPaths::setTestModeEnabled(true)` in `main()`, and expand `DrTagWriterTest` with real on-disk `.cue` files and multi-track CUE batch coverage for Fooyin `0.16.0`.
+
+### Fixed
+- `DrResultsDialog`: heap-allocate parented modal `QDialog` / `QFileDialog` / `QMenu` (`QPointer`) during `.exec()`, open status `QMessageBox` notifications asynchronously (`Qt::WA_DeleteOnClose` + `open()`), and guard `this` with `QPointer<DrResultsDialog>` across nested modal event loops in `onWriteLog()` to prevent stack-object double-free or use-after-free if the dialog is closed during plugin shutdown.
+- `DrAnalyzer`: guard `DrAnalyzer::process()` against `frameCount * channels` unsigned integer overflow (`frameCount > interleaved.size() / chCount`).
+- `DrLogExporter`: reject empty or whitespace-only file paths explicitly in `writeSingleLogFile()`.
+
 ## [0.2.0] - 2026-11-27
 
 ### Added

@@ -48,6 +48,29 @@ private:
     std::locale m_previous;
 };
 
+class ScopedCurrentDir
+{
+public:
+    explicit ScopedCurrentDir(const QString& targetDir)
+        : m_previous{QDir::currentPath()}
+        , m_ok{QDir::setCurrent(targetDir)}
+    { }
+
+    ~ScopedCurrentDir()
+    {
+        QDir::setCurrent(m_previous);
+    }
+
+    [[nodiscard]] bool isValid() const noexcept
+    {
+        return m_ok;
+    }
+
+private:
+    QString m_previous;
+    bool m_ok{false};
+};
+
 ScannedAlbum makeValidAlbum(const QString& dir, const std::string& artist, const std::string& albumName, int officialDr,
                             const std::string& title, int trackNum)
 {
@@ -604,6 +627,18 @@ TEST(DrLogExporterTest, SanitizesUnsafeLogFileNamesAndRejectsDirectoryWrite)
     QString dirErr;
     EXPECT_FALSE(DrLogExporter::writeSingleLogFile(dirA, "test content", &dirErr));
     EXPECT_FALSE(dirErr.isEmpty());
+
+    // Direct write to empty or whitespace-only path must be rejected without touching the filesystem
+    const ScopedCurrentDir cwdGuard{tempDir.path()};
+    ASSERT_TRUE(cwdGuard.isValid());
+    QString emptyErr;
+    EXPECT_FALSE(DrLogExporter::writeSingleLogFile(u""_s, "test content", &emptyErr));
+    EXPECT_FALSE(emptyErr.isEmpty());
+
+    QString whitespaceErr;
+    EXPECT_FALSE(DrLogExporter::writeSingleLogFile(u"   "_s, "test content", &whitespaceErr));
+    EXPECT_FALSE(whitespaceErr.isEmpty());
+    EXPECT_FALSE(QFileInfo::exists(tempDir.filePath(u"   "_s)));
 }
 
 TEST(DrLogExporterTest, SkipsEmptyOrRelativeDirectoriesAndContinuesAfterUnwritableTarget)

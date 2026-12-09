@@ -7,7 +7,7 @@ on:
 
 jobs:
   arch:
-    name: Arch Linux (native Fooyin 0.15.1)
+    name: Arch Linux (native Fooyin 0.16.0)
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
@@ -68,15 +68,15 @@ jobs:
           fi
 
   ubuntu-sdk:
-    name: Ubuntu 24.04 (Fooyin 0.15.1 Linux SDK, GCC 13 + Qt 6.4)
+    name: Ubuntu 24.04 (Fooyin 0.16.0 Linux SDK, GCC 13 + Qt 6.4)
     runs-on: ubuntu-latest
     container:
       image: ubuntu:24.04
     env:
       DEBIAN_FRONTEND: noninteractive
       QT_QPA_PLATFORM: offscreen
-      FOOYIN_SDK_URL: https://github.com/fooyin/fooyin/releases/download/v0.15.1/fooyin-sdk-0.15.1-linux-x64-qt6.4.tar.xz
-      FOOYIN_SDK_SHA256: 5b90b16628cdcd8f9a58ad087b03f58da1174948e475ab077d84fd22eeb1b090
+      FOOYIN_SDK_URL: https://github.com/fooyin/fooyin/releases/download/v0.16.0/fooyin-sdk-0.16.0-linux-x64-qt6.4.tar.xz
+      FOOYIN_SDK_SHA256: 4387040034e5dfb99c2bb3b91673b63974a27cf9f9011992da39b6d619fa32e0
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -91,7 +91,7 @@ jobs:
             libicu74 libtag1v5 libarchive13t64 zlib1g libqcoro6core0t64 libqcoro6network0t64 \
             libgtest-dev
 
-      - name: Download and verify Fooyin 0.15.1 Linux SDK
+      - name: Download and verify Fooyin 0.16.0 Linux SDK
         run: |
           curl --fail --location --output fooyin-sdk.tar.xz "$FOOYIN_SDK_URL"
           echo "${FOOYIN_SDK_SHA256}  fooyin-sdk.tar.xz" | sha256sum -c -
@@ -124,8 +124,9 @@ jobs:
           cmake --build build-bundle --target package_plugin
           test -f build-bundle/fooyin-drmeter-linux-x64.fyplugin
 
+  # Turns green once FEDORA-2026-3a98e7d905 (fooyin-0.16.0-1.fc45) reaches Fedora 45 updates.
   fedora:
-    name: Fedora 45 (native fooyin-devel 0.15.1, lib64)
+    name: Fedora 45 (native fooyin-devel 0.16.0, lib64)
     runs-on: ubuntu-latest
     container:
       image: fedora:45

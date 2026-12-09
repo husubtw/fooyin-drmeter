@@ -1,7 +1,7 @@
 # DR Meter Plugin Technical Specification (`fyplugin_drmeter`)
 
 ## 1. Scope & Goal
-Offline Dynamic Range (`TT DR14`) scanner plugin for Fooyin `0.15.1`, matching the measurement behavior, log format, and results dialog layout of Foobar2000's `foo_dr_meter v1.0.8`.
+Offline Dynamic Range (`TT DR14`) scanner plugin for Fooyin `0.16.0`, matching the measurement behavior, log format, and results dialog layout of Foobar2000's `foo_dr_meter v1.0.8`.
 
 - **Source of Truth:** `foo_dr_meter v1.0.8` reference behavior (DR14 block windowing, AES17 RMS, 80-character `foo_dr.txt` layout, and results dialog columns).
 - **Out of Scope:** Real-time playback meter widget (offline TT DR14 analysis only).
@@ -104,7 +104,8 @@ Links `drmeter_plugin_logic`, `Fooyin::Core`, `Fooyin::Gui`, and `Fooyin::Utils`
   - `ALBUM DYNAMIC RANGE` = `"13"`
 - Single-track scans write both `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` by default (controlled by `DrMeter/WriteAlbumDrForSingleTrack`).
 - **Write Filter:**
-  `!track.hasCue() && !track.isInArchive() && !track.isRemote() && audioLoader->canWriteMetadata(track)`
+  `!track.hasCue() && !track.isInArchive() && !track.isRemote() && !track.isVirtual() && audioLoader->canWriteMetadata(track)`
+  - CUE tracks (both external `.cue` and embedded cuesheets) remain skipped on Fooyin `0.16.0` because Fooyin's CUE `REM` editor restricts field names to `[A-Za-z0-9_]` (whitespace is disallowed in CUE `REM` keys), which unconditionally rejects standard `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` extra tag names.
 - Update only these two fields via `Track::replaceExtraTag(...)`; preserve all other existing tags.
 - Commit via `MusicLibrary::writeTrackMetadata(tracksToWrite)` and monitor `WriteRequest::finished` (`QFuture<WriteResult>`).
 - **Failure & cancellation behavior:**
@@ -155,7 +156,7 @@ Codec:             FLAC
   - Group album blocks by target directory after normalizing `DrMeter/LogFileName` via `DrSettings::normalizeLogFileName()`.
   - Albums without a valid absolute local directory (empty, relative, remote, virtual, or malformed archive paths) are skipped from automatic multi-directory planning instead of falling back to `QDir::currentPath()` (CWD).
   - If multiple albums/discs share the same directory, concatenate their blocks into one log file so they do not overwrite each other.
-  - Show a single confirmation dialog listing all target log paths (explicitly flagging any existing files that will be overwritten). Upon confirmation, write all files atomically via `QSaveFile` as UTF-8, rejecting directory targets (`QFileInfo::isDir()`), and report successes and per-file errors.
+  - Show a single confirmation dialog listing all target log paths (explicitly flagging any existing files that will be overwritten). Upon confirmation, write all files atomically via `QSaveFile` as UTF-8, rejecting empty/whitespace-only paths and directory targets (`QFileInfo::isDir()`), and report successes and per-file errors.
 
 ---
 
@@ -200,5 +201,5 @@ Settings are persisted in Fooyin's `SettingsManager` (`fileValue()` / `fileSet()
 ---
 
 ## 8. Release & Plugin ABI Policy
-- `.github/workflows/release.yml` builds and attaches a prebuilt `.fyplugin` bundle (`fooyin-drmeter-<tag>-ubuntu24.04-fooyin0.15.1-qt6.4-x64.fyplugin`) and `SHA256SUMS.txt` on pushed `v*` tags using the verified Fooyin `0.15.1` Ubuntu 24.04 Linux SDK.
-- Because Fooyin plugins are native C++ binaries bound to the Fooyin plugin IID and Qt 6 ABI, the prebuilt release bundle targets **Ubuntu 24.04 / Fooyin 0.15.1 / Qt 6.4 (`x86_64`)** only and is incompatible with Arch Linux, Fedora, or Flatpak (those environments must build from source).
+- `.github/workflows/release.yml` builds and attaches a prebuilt `.fyplugin` bundle (`fooyin-drmeter-<tag>-ubuntu24.04-fooyin0.16.0-qt6.4-x64.fyplugin`) and `SHA256SUMS.txt` on pushed `v*` tags using the verified Fooyin `0.16.0` Ubuntu 24.04 Linux SDK.
+- Because Fooyin plugins are native C++ binaries bound to the Fooyin plugin IID and Qt 6 ABI, the prebuilt release bundle targets **Ubuntu 24.04 / Fooyin 0.16.0 / Qt 6.4 (`x86_64`)** only and is incompatible with Arch Linux, Fedora, or Flatpak (those environments must build from source).

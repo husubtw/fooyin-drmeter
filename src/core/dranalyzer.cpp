@@ -112,7 +112,7 @@ void DrAnalyzer::process(std::span<const double> interleaved, size_t frameCount)
     }
 
     const auto chCount = static_cast<size_t>(m_channels);
-    if(interleaved.size() < frameCount * chCount) {
+    if(frameCount > interleaved.size() / chCount) {
         return;
     }
 

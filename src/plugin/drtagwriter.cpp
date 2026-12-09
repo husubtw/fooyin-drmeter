@@ -22,7 +22,8 @@ QString DrTagWriteSummary::formatSummary() const
 
 bool isTrackTagWritable(const Track& track, const AudioLoader& audioLoader)
 {
-    return !track.hasCue() && !track.isInArchive() && !track.isRemote() && audioLoader.canWriteMetadata(track);
+    return !track.hasCue() && !track.isInArchive() && !track.isRemote() && !track.isVirtual()
+        && audioLoader.canWriteMetadata(track);
 }
 
 DrTagPrepareResult prepareTagUpdates(const std::vector<ScannedAlbum>& albums, const AudioLoader& audioLoader,

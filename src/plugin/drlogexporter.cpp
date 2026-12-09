@@ -96,6 +96,13 @@ std::vector<LogWriteTarget> DrLogExporter::planDirectoryLogWrites(const std::vec
 
 bool DrLogExporter::writeSingleLogFile(const QString& filePath, const std::string& content, QString* errorOut)
 {
+    if(filePath.trimmed().isEmpty()) {
+        if(errorOut) {
+            *errorOut = u"Target file path is empty"_s;
+        }
+        return false;
+    }
+
     const QFileInfo info{filePath};
     if(info.isDir()) {
         if(errorOut) {

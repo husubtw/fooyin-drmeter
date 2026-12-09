@@ -7,7 +7,7 @@ project(
     LANGUAGES CXX
 )
 
-set(FOOYIN_MIN_VERSION "0.15.1")
+set(FOOYIN_MIN_VERSION "0.16.0")
 
 option(DRMETER_BUILD_PLUGIN "Build Fooyin plugin targets" ON)
 option(DRMETER_PACKAGE_BUNDLE "Add package_plugin target for .fyplugin bundle" OFF)
