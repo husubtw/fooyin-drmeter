@@ -147,7 +147,8 @@ if(DRMETER_BUILD_PLUGIN)
         create_fooyin_plugin_bundle(
             drmeter
             NAME fooyin-drmeter
-            FILES LICENSE README.md
+            FILES README.md
+            LICENSE_FILES LICENSE
         )
     endif()
 endif()

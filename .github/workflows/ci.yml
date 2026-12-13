@@ -7,7 +7,7 @@ on:
 
 jobs:
   arch:
-    name: Arch Linux (native Fooyin 0.16.0)
+    name: Arch Linux (native fooyin)
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
@@ -68,14 +68,15 @@ jobs:
           fi
 
   ubuntu-sdk:
-    name: Ubuntu 24.04 (Fooyin 0.16.0 Linux SDK, GCC 13 + Qt 6.4)
+    name: Ubuntu 24.04 (fooyin Linux SDK)
     runs-on: ubuntu-latest
     container:
       image: ubuntu:24.04
     env:
       DEBIAN_FRONTEND: noninteractive
       QT_QPA_PLATFORM: offscreen
-      FOOYIN_SDK_URL: https://github.com/fooyin/fooyin/releases/download/v0.16.0/fooyin-sdk-0.16.0-linux-x64-qt6.4.tar.xz
+      FOOYIN_SDK_VERSION: '0.16.0'
+      FOOYIN_QT_VERSION: '6.4'
       FOOYIN_SDK_SHA256: 4387040034e5dfb99c2bb3b91673b63974a27cf9f9011992da39b6d619fa32e0
     steps:
       - name: Checkout
@@ -85,15 +86,16 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build pkg-config ca-certificates curl xz-utils \
+            build-essential cmake ninja-build pkg-config ca-certificates curl unzip xz-utils \
             qt6-base-dev libqt6svg6 libqt6sql6-sqlite \
             libavcodec60 libavfilter9 libavformat60 libavutil58 libswresample4 \
             libicu74 libtag1v5 libarchive13t64 zlib1g libqcoro6core0t64 libqcoro6network0t64 \
             libgtest-dev
 
-      - name: Download and verify Fooyin 0.16.0 Linux SDK
+      - name: Download and verify Fooyin Linux SDK
         run: |
-          curl --fail --location --output fooyin-sdk.tar.xz "$FOOYIN_SDK_URL"
+          SDK_URL="https://github.com/fooyin/fooyin/releases/download/v${FOOYIN_SDK_VERSION}/fooyin-sdk-${FOOYIN_SDK_VERSION}-linux-x64-qt${FOOYIN_QT_VERSION}.tar.xz"
+          curl --fail --location --output fooyin-sdk.tar.xz "$SDK_URL"
           echo "${FOOYIN_SDK_SHA256}  fooyin-sdk.tar.xz" | sha256sum -c -
           mkdir -p fooyin-sdk
           tar -xJf fooyin-sdk.tar.xz -C fooyin-sdk --strip-components=1
@@ -122,11 +124,16 @@ jobs:
             -DDRMETER_PACKAGE_BUNDLE=ON \
             -DCMAKE_PREFIX_PATH="$PWD/fooyin-sdk"
           cmake --build build-bundle --target package_plugin
-          test -f build-bundle/fooyin-drmeter-linux-x64.fyplugin
+          BUNDLE="build-bundle/fooyin-drmeter-linux-x64.fyplugin"
+          test -f "$BUNDLE"
+          unzip -l "$BUNDLE"
+          unzip -Z1 "$BUNDLE" > bundle-contents.txt
+          grep -Fx 'linux-x64/fyplugin_drmeter.so' bundle-contents.txt
+          grep -Fx 'README.md' bundle-contents.txt
+          grep -Fx 'licenses/LICENSE' bundle-contents.txt
 
-  # Turns green once FEDORA-2026-3a98e7d905 (fooyin-0.16.0-1.fc45) reaches Fedora 45 updates.
   fedora:
-    name: Fedora 45 (native fooyin-devel 0.16.0, lib64)
+    name: Fedora 45 (native fooyin-devel, lib64)
     runs-on: ubuntu-latest
     container:
       image: fedora:45

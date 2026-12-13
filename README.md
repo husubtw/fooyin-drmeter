@@ -1,29 +1,148 @@
 # fooyin-drmeter
 
 [![CI](https://github.com/husubtw/fooyin-drmeter/actions/workflows/ci.yml/badge.svg)](https://github.com/husubtw/fooyin-drmeter/actions/workflows/ci.yml)
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/husubtw/fooyin-drmeter)](https://github.com/husubtw/fooyin-drmeter/releases/latest)
 [![Fooyin 0.16.0](https://img.shields.io/badge/Fooyin-0.16.0-blue.svg)](https://github.com/fooyin/fooyin)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-Offline Dynamic Range (`TT DR14`) scanner plugin for [Fooyin](https://github.com/fooyin/fooyin) `0.16.0`. Measurement behavior, results dialog columns, and 80-column `foo_dr.txt` logs follow foobar2000's `foo_dr_meter v1.0.8` for compatibility with `dr.loudness-war.info`.
+Offline Dynamic Range (`TT DR14`) scanner plugin for [fooyin](https://github.com/fooyin/fooyin) `0.16.0`, matching foobar2000 `foo_dr_meter v1.0.8` measurements, dialog columns, and 80-column `foo_dr.txt` logs for `dr.loudness-war.info`. Fooyin core handles ReplayGain loudness scanning (`rgscanner`) and real-time level meters (`vumeter`); `fooyin-drmeter` adds offline TT DR14 analysis, log export, and DR tag writing.
 
-![DR Meter Results](docs/example_dr_table.png)
+![DR Meter Results dialog displaying per-track and per-channel TT DR14, RMS, and Peak values](docs/example_dr_table.png)
 
-*DR Meter Results scanning Kimiko Ishizaka's Open Goldberg Variations (CC0, 24-bit/96 kHz FLAC) in Fooyin 0.15.1 — see [docs/foo_dr_example.txt](docs/foo_dr_example.txt) for the full log output.*
+*DR Meter Results dialog scanning Kimiko Ishizaka's Open Goldberg Variations (CC0, 24-bit/96 kHz FLAC), captured on fooyin `0.15.1`. Full log: [docs/foo_dr_example.txt](docs/foo_dr_example.txt).*
 
 ## Features
 
-- Per-track and Official Album TT DR14 measurement grouped by album tags (falling back to directory path when untagged).
-- Per-channel DR, AES17 RMS, and unclipped sample peak (including `> 0 dBFS` float peaks) for mono, stereo, and multichannel tracks, excluding LFE channels from the DR average.
-- Interactive results dialog with 3-state numerical column sorting (Ascending → Descending → Unsorted, keeping `Error` and missing channel cells pinned at the bottom), `Ctrl+C` / right-click **Copy** for selected rows, and a compact/verbose table mode toggle.
-- Native Fooyin settings integration under **Settings → Advanced → Tools → DR Meter** (album grouping pattern, default log file name with path-safety validation, single-track `ALBUM DYNAMIC RANGE` toggle, and verbose results dialog toggle).
-- Sample-exact CUE subsong analysis (external `.cue` and embedded cuesheets) and DSF/DSD decoding.
-- Single- and multi-album `foo_dr.txt` export with directory grouping and overwrite confirmation, plus clipboard export for logs and sorted TSV tables.
+- Per-track and Official Album TT DR14 calculation grouped by album tags, falling back to directory path for untagged tracks.
+- Per-channel DR, AES17 RMS, and unclipped sample peak (including `> 0 dBFS` float peaks) for mono, stereo, and multichannel tracks, excluding `LFE` and `LFE2` channels from the DR average.
+- Interactive `DR Meter Results` dialog with 3-state numeric column sorting (`Ascending -> Descending -> Unsorted`, pinning `Error` rows and empty channel cells at the bottom) and `Ctrl+C` or right-click **Copy** for selected rows.
+- Native fooyin settings under **Settings -> Advanced -> Tools -> DR Meter** for album grouping pattern, default log file name with path-safety validation, single-track `ALBUM DYNAMIC RANGE` tag writing, and verbose table columns.
+- Sample-exact CUE subsong analysis (external `.cue` and embedded cuesheets) and DSF/DSD decoding through fooyin's `AudioLoader`.
+- Single- and multi-album `foo_dr.txt` export with directory grouping and overwrite confirmation, plus clipboard export for logs and TSV tables.
 - Extra-tag writing for `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE`.
 
-Technical details and math definitions are documented in [docs/DR_SPEC.md](docs/DR_SPEC.md).
+See [docs/DR_SPEC.md](docs/DR_SPEC.md) for algorithm math and formatting rules.
+
+## Compatibility & Requirements
+
+- **Tested platforms:** Linux with fooyin `0.16.0` (Arch Linux, Fedora 45, Ubuntu 24.04 SDK).
+- **Plugin ABI:** Native C++ binaries bind to the fooyin plugin IID and Qt 6 ABI. Rebuild or reinstall after fooyin upgrades.
+- **Prebuilt releases:** GitHub Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`) for the fooyin version in the filename. The published `v0.2.0` release targets fooyin `0.15.1`; for fooyin `0.16.0`, build from `main` until a `0.16.0` release ships. Build from source on Arch Linux, Fedora, or Flatpak.
+- **Build dependencies:** C++23 compiler with `<format>` (GCC 13+ or Clang; Debian 12 GCC 12 lacks `<format>`), CMake `>= 3.21`, Ninja, Qt `6.4+`, and fooyin `0.16.0` headers or SDK. Enabling tests (`-DBUILD_TESTING=ON`) requires GoogleTest.
+- **Untested platforms:** Windows and FreeBSD remain untested (PRs welcome).
+
+## Install
+
+| Method / Platform | Instructions |
+| --- | --- |
+| Prebuilt `.fyplugin` (Ubuntu 24.04 x64) | [Prebuilt `.fyplugin` (Ubuntu 24.04 x64)](#prebuilt-fyplugin-ubuntu-2404-x64) |
+| Arch Linux | [Arch Linux](#arch-linux) |
+| Fedora 45+ | [Fedora 45+](#fedora-45) |
+| Ubuntu 24.04 (fooyin SDK) | [Ubuntu 24.04 (fooyin SDK)](#ubuntu-2404-fooyin-sdk) |
+| `.fyplugin` Bundle | [Build a `.fyplugin` Bundle](#build-a-fyplugin-bundle) |
+| Uninstall | [Uninstall](#uninstall) |
+
+### Prebuilt `.fyplugin` (Ubuntu 24.04 x64)
+
+> [!IMPORTANT]
+> Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`) and the exact fooyin version in the filename (`fooyin<ver>`). They do not load on Arch Linux, Fedora, or Flatpak. The current `v0.2.0` release targets fooyin `0.15.1`; build from `main` for fooyin `0.16.0` until a `0.16.0` release ships.
+
+1. Download the matching `.fyplugin` archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases).
+2. Verify the checksum: `sha256sum -c SHA256SUMS.txt`
+3. Install in fooyin via **Settings -> Plugins -> Install...** (or drag and drop onto the Plugins page) and restart fooyin.
+
+### Arch Linux
+
+```bash
+sudo pacman -S --needed fooyin cmake ninja base-devel
+git clone https://github.com/husubtw/fooyin-drmeter.git
+cd fooyin-drmeter
+cmake --preset release
+cmake --build --preset release
+cmake --install build-release --prefix ~/.local
+```
+
+This installs `fyplugin_drmeter.so` to `~/.local/lib/fooyin/plugins/fyplugin_drmeter.so`.
+
+### Fedora 45+
+
+```bash
+sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel fooyin-devel
+git clone https://github.com/husubtw/fooyin-drmeter.git
+cd fooyin-drmeter
+cmake --preset release -DDRMETER_PLUGIN_INSTALL_DIR=lib/fooyin/plugins
+cmake --build --preset release
+cmake --install build-release --prefix ~/.local
+```
+
+Fedora `fooyin-devel` sets `FOOYIN_PLUGIN_INSTALL_DIR` to `lib64/fooyin/plugins` for system installs (`--prefix /usr`). User installs under `~/.local` need `-DDRMETER_PLUGIN_INSTALL_DIR=lib/fooyin/plugins` because fooyin scans `~/.local/lib/fooyin/plugins`.
+
+### Ubuntu 24.04 (fooyin SDK)
+
+```bash
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  build-essential cmake ninja-build pkg-config ca-certificates curl xz-utils \
+  qt6-base-dev libqt6svg6 libqt6sql6-sqlite \
+  libavcodec60 libavfilter9 libavformat60 libavutil58 libswresample4 \
+  libicu74 libtag1v5 libarchive13t64 zlib1g libqcoro6core0t64 libqcoro6network0t64
+
+git clone https://github.com/husubtw/fooyin-drmeter.git
+cd fooyin-drmeter
+
+curl --fail --location --output fooyin-sdk.tar.xz \
+  https://github.com/fooyin/fooyin/releases/download/v0.16.0/fooyin-sdk-0.16.0-linux-x64-qt6.4.tar.xz
+echo "4387040034e5dfb99c2bb3b91673b63974a27cf9f9011992da39b6d619fa32e0  fooyin-sdk.tar.xz" | sha256sum -c -
+mkdir -p fooyin-sdk
+tar -xJf fooyin-sdk.tar.xz -C fooyin-sdk --strip-components=1
+
+cmake --preset release -DCMAKE_PREFIX_PATH="$PWD/fooyin-sdk"
+cmake --build --preset release
+cmake --install build-release --prefix ~/.local
+```
+
+These package names and SDK tarball match Ubuntu 24.04 (`noble`) SONAMEs. Debian 13 and other derivatives need matching distro packages or a local fooyin build.
+
+### Build a `.fyplugin` Bundle
+
+```bash
+cmake -S . -B build-bundle -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_TESTING=OFF \
+  -DDRMETER_PACKAGE_BUNDLE=ON
+cmake --build build-bundle --target package_plugin
+```
+
+Pass `-DCMAKE_PREFIX_PATH="$PWD/fooyin-sdk"` when building against the SDK tarball.
+
+CMake writes `build-bundle/fooyin-drmeter-linux-x64.fyplugin`. Install it through **Settings -> Plugins -> Install...** on native packages or AppImage matching the host fooyin and Qt 6 ABI. Host-built bundles do not load in Flatpak, which requires building inside the matching `org.kde.Sdk` runtime.
+
+### Uninstall
+
+```bash
+rm -f ~/.local/lib/fooyin/plugins/fyplugin_drmeter.so
+```
+
+## Usage & Settings
+
+1. Select one or more tracks or albums in fooyin.
+2. Right-click and choose **Dynamic Range Meter** (bindable in fooyin Shortcuts as `DrMeter.MeasureDynamicRange`).
+3. Review track and per-channel DR, RMS, and Peak values:
+   - Click any column header to cycle sorting (`Ascending -> Descending -> Unsorted`); `Error` rows and missing channel cells stay pinned at the bottom.
+   - Select rows and press `Ctrl+C` (or right-click **Copy**) to copy selected rows as TSV without a header.
+   - Click **Update File Tags**, **Write Log**, **Copy Log**, or **Copy Results** (copies valid rows with a header in the active sort order and column layout).
+
+Configure plugin options under **Settings -> Advanced -> Tools -> DR Meter**:
+
+| Setting | Key | Options / Validation | Default |
+| --- | --- | --- | --- |
+| Album grouping pattern | `DrMeter/AlbumGroupingPattern` | Fooyin title formatting string (empty reverts to default) | `%album artist% \| %date% \| %album% \| %discnumber%` |
+| Log file name | `DrMeter/LogFileName` | Plain filename (no `/`, `\`, `:`, control chars, `.`, or `..`) | `foo_dr.txt` |
+| Write ALBUM DYNAMIC RANGE for single-track albums | `DrMeter/WriteAlbumDrForSingleTrack` | Checkbox (`true` / `false`) | `true` |
+| Verbose results dialog | `DrMeter/VerboseDialog` | Checkbox (`true` / `false`) | `true` |
 
 <details>
-<summary>Example foo_dr.txt output</summary>
+<summary>Example foo_dr.txt output (captured on fooyin 0.15.1 / v0.2.0)</summary>
 
 ```text
 fooyin 0.15.1 / DR Meter v0.2.0
@@ -66,132 +185,14 @@ Raw file: [docs/foo_dr_example.txt](docs/foo_dr_example.txt)
 
 </details>
 
-## Compatibility & Requirements
+## Known Limitations & Host Notes
 
-- **Tested platforms:** Linux with Fooyin `0.16.0` (Arch Linux, Fedora 45, and Ubuntu 24.04 via the official Fooyin Linux SDK).
-- **Plugin ABI:** Fooyin plugins are native C++ binaries bound to the Fooyin plugin IID and Qt 6 ABI; build against the installed Fooyin/Qt 6 version and rebuild after Fooyin upgrades.
-- **Prebuilt GitHub Releases:** Tagged `.fyplugin` release bundles target the **Ubuntu 24.04 / Fooyin 0.16.0 / Qt 6.4 (`x86_64`)** ABI only (verified with `SHA256SUMS.txt`). They will **not** work on Arch Linux, Fedora, or Flatpak — build from source on those systems.
-- **Untested platforms:** Windows and FreeBSD are currently untested (PRs welcome).
-- **Toolchain:** C++23 compiler with `<format>` (GCC 13+ or equivalent Clang; Debian 12 Bookworm's default GCC 12 is too old), Qt 6.4+, CMake >= 3.21, Ninja, and Fooyin `0.16.0` headers/SDK. GoogleTest is optional and only required when `-DBUILD_TESTING=ON`.
+- **Tag writing:** **Update File Tags** writes `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` as plain integers (for example, `13`) and preserves other tags.
+- **CUE and read-only safety:** Tag writes skip CUE subsongs (external and embedded), archive entries, remote streams, virtual tracks, and read-only formats. Fooyin `0.16.0` supports CUE metadata editing, but its CUE `REM` field validator allows `[A-Za-z0-9_]` characters and rejects space-separated `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` tags.
+- **Lossy formats:** MP3, Opus, Ogg, and AAC entries omit the `Bits per sample:` line in `foo_dr.txt`.
+- **DSF / DSD:** Fooyin decodes DSD tracks to PCM before analysis. DR values stay within `±1 DR` of `foo_dr_meter`, while absolute dBFS peak and RMS values vary with DSD-to-PCM filter gain.
 
-## Build & Install
-
-| Platform / Method | Instructions |
-| --- | --- |
-| Prebuilt (Ubuntu 24.04) | [Prebuilt (Ubuntu 24.04)](#prebuilt-ubuntu-2404) |
-| Arch Linux | [Arch Linux (and derivatives such as CachyOS, Manjaro)](#arch-linux-and-derivatives-such-as-cachyos-manjaro) |
-| Fedora 45+ | [Fedora (45+ with native `fooyin-devel` 0.16.0)](#fedora-45-with-native-fooyin-devel-0160) |
-| Ubuntu 24.04 SDK | [Ubuntu 24.04 (using Fooyin's official Linux SDK)](#ubuntu-2404-using-fooyins-official-linux-sdk) |
-| `.fyplugin` Bundle | [Building a `.fyplugin` Bundle (GUI Install / AppImage)](#building-a-fyplugin-bundle-gui-install--appimage) |
-
-### Prebuilt (Ubuntu 24.04)
-
-Download the `.fyplugin` bundle and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases/latest), verify the checksum, and install in Fooyin via **Settings → Plugins → Install...**:
-
-```bash
-sha256sum -c SHA256SUMS.txt
-```
-
-This prebuilt bundle targets the **Ubuntu 24.04 / Fooyin 0.16.0 / Qt 6.4 (`x86_64`)** ABI only and will **not** load on Arch Linux, Fedora, or Flatpak — build from source on those systems.
-
-### Clone the repository
-
-```bash
-git clone https://github.com/husubtw/fooyin-drmeter.git
-cd fooyin-drmeter
-```
-
-### Arch Linux (and derivatives such as CachyOS, Manjaro)
-
-```bash
-sudo pacman -S --needed fooyin cmake ninja base-devel
-cmake --preset release
-cmake --build --preset release
-cmake --install build-release --prefix ~/.local
-```
-
-This installs `fyplugin_drmeter.so` to `~/.local/lib/fooyin/plugins/fyplugin_drmeter.so`.
-
-An AUR package (`fooyin-drmeter`) is planned once AUR new account registration reopens.
-
-### Fedora (45+ with native `fooyin-devel` 0.16.0)
-
-```bash
-sudo dnf install gcc-c++ cmake ninja-build qt6-qtbase-devel fooyin-devel
-cmake --preset release -DDRMETER_PLUGIN_INSTALL_DIR=lib/fooyin/plugins
-cmake --build --preset release
-cmake --install build-release --prefix ~/.local
-```
-
-Fedora's `fooyin-devel` defaults `FOOYIN_PLUGIN_INSTALL_DIR` to `lib64/fooyin/plugins`, which works for system-wide packaging (`--prefix /usr`). For user-local installs under `~/.local`, `-DDRMETER_PLUGIN_INSTALL_DIR=lib/fooyin/plugins` is required because Fooyin only scans `~/.local/lib/fooyin/plugins`.
-
-### Ubuntu 24.04 (using Fooyin's official Linux SDK)
-
-```bash
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends \
-  build-essential cmake ninja-build pkg-config ca-certificates curl xz-utils \
-  qt6-base-dev libqt6svg6 libqt6sql6-sqlite \
-  libavcodec60 libavfilter9 libavformat60 libavutil58 libswresample4 \
-  libicu74 libtag1v5 libarchive13t64 zlib1g libqcoro6core0t64 libqcoro6network0t64
-
-curl --fail --location --output fooyin-sdk.tar.xz \
-  https://github.com/fooyin/fooyin/releases/download/v0.16.0/fooyin-sdk-0.16.0-linux-x64-qt6.4.tar.xz
-echo "4387040034e5dfb99c2bb3b91673b63974a27cf9f9011992da39b6d619fa32e0  fooyin-sdk.tar.xz" | sha256sum -c -
-mkdir -p fooyin-sdk
-tar -xJf fooyin-sdk.tar.xz -C fooyin-sdk --strip-components=1
-
-cmake --preset release -DCMAKE_PREFIX_PATH="$PWD/fooyin-sdk"
-cmake --build --preset release
-cmake --install build-release --prefix ~/.local
-```
-
-These package names and the official SDK tarball target Ubuntu 24.04 (`noble`) SONAMEs; Debian 13 and other derivatives need matching distro packages or a local Fooyin build.
-
-### Building a `.fyplugin` Bundle (GUI Install / AppImage)
-
-```bash
-cmake -S . -B build-bundle -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DBUILD_TESTING=OFF \
-  -DDRMETER_PACKAGE_BUNDLE=ON
-cmake --build build-bundle --target package_plugin
-```
-
-(Pass `-DCMAKE_PREFIX_PATH="$PWD/fooyin-sdk"` when building against the SDK tarball.)
-
-This produces `build-bundle/fooyin-drmeter-linux-x64.fyplugin`, which can be installed via Fooyin's plugin installer (**Settings → Plugins → Install...**) into `~/.local/lib/fooyin/plugins` for native packages and AppImage; the bundle must still match the target Fooyin/Qt 6 ABI. A `.fyplugin` bundle built on the host system will not work in Flatpak — Flatpak requires building inside the matching `org.kde.Sdk` runtime.
-
-### Run Without Installing
-
-```bash
-FOOYIN_PLUGIN_PATH="$PWD/build-release" fooyin
-```
-
-### Uninstall
-
-```bash
-rm -f ~/.local/lib/fooyin/plugins/fyplugin_drmeter.so
-```
-
-## Usage
-
-1. Select one or more tracks or albums in Fooyin.
-2. Right-click and choose **Dynamic Range Meter** (also bindable in Fooyin Shortcuts as `DrMeter.MeasureDynamicRange`).
-3. Review track and per-channel DR/RMS/Peak values:
-   - Click any column header to cycle sorting (**Ascending → Descending → Unsorted**); `Error` rows and missing channel cells stay pinned at the bottom.
-   - Select rows and press `Ctrl+C` (or right-click → **Copy**) to copy selected rows as TSV without a header.
-   - Use **Update File Tags**, **Write Log**, **Copy Log**, or **Copy Results** (copies all valid rows with a header in the current sort order and verbose/compact column layout).
-4. Configure plugin behavior under **Settings → Advanced → Tools → DR Meter** (`Album grouping pattern`, `Log file name`, `Write ALBUM DYNAMIC RANGE for single-track albums`, and `Verbose results dialog`).
-
-## Behavior Notes
-
-- **Tag writing:** **Update File Tags** writes only `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` as plain integers (e.g., `13`) and preserves all other tags.
-- **CUE and read-only safety:** CUE subsongs (external and embedded), archive entries, remote streams, virtual tracks, and read-only formats are skipped during tag writes. Even though Fooyin `0.16.0` supports CUE metadata editing, CUE `REM` field names only allow `[A-Za-z0-9_]` (no whitespace), which rejects standard `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` tags.
-- **Lossy formats:** Lossy tracks (MP3, Opus, Ogg, AAC) omit the `Bits per sample:` line in `foo_dr.txt`.
-- **DSF / DSD:** DSD tracks are decoded to PCM through Fooyin; DR values stay within ±1 DR of `foo_dr_meter`, while absolute dBFS peak/RMS levels may differ depending on DSD-to-PCM filter gain.
-
-## Development & Documentation
+## Development & Testing
 
 ```bash
 # Development build + unit and integration tests
@@ -200,15 +201,26 @@ cmake --preset dev && cmake --build --preset dev && ctest --preset dev --output-
 # AddressSanitizer + UndefinedBehaviorSanitizer build & test
 cmake --preset asan && cmake --build --preset asan && ctest --preset asan --output-on-failure
 
-# Standalone core library build & tests (no Fooyin required)
+# Standalone core library build & tests (no fooyin required)
 cmake -B build-core -G Ninja -DDRMETER_BUILD_PLUGIN=OFF -DBUILD_TESTING=ON
 cmake --build build-core && ctest --test-dir build-core --output-on-failure
+
+# Run against a local build without installing
+FOOYIN_PLUGIN_PATH="$PWD/build-release" fooyin
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for formatting/lint checks and [docs/DR_SPEC.md](docs/DR_SPEC.md) for the full technical specification.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for formatting and lint checks and [docs/DR_SPEC.md](docs/DR_SPEC.md) for the technical specification.
+
+## Related fooyin Plugins
+
+| Plugin | Scope |
+| --- | --- |
+| [fooyin-sacdiso](https://github.com/husubtw/fooyin-sacdiso) | Scarletbook SACD `.iso` (DSD64/DST) input plugin with `foo_input_sacd` XML metabase |
+| [fooyin-dvda](https://github.com/husubtw/fooyin-dvda) | DVD-Audio (`.iso`, `AUDIO_TS.IFO`, `.aob`, `.mlp`, `.thd`) input plugin with CPPM/CPRM and `dvda_metabase` |
+| [fooyin-drmeter](https://github.com/husubtw/fooyin-drmeter) | Offline Dynamic Range (TT DR14) scanner with `foo_dr.txt` logs and DR tag writing |
 
 ## License & Acknowledgments
 
-- **License:** Licensed under `GPL-3.0-or-later`. See [LICENSE](LICENSE).
-- **Fooyin:** Built against [Fooyin](https://github.com/fooyin/fooyin) (`GPL-3.0-or-later`, Copyright © Luke Taylor). Portions of `src/plugin/drscanner.cpp` (CUE/segment frame slicing helpers, channel position label mapping, and scanner worker pattern) and `.clang-format` are adapted from Fooyin.
-- **Compatibility note:** `fooyin-drmeter` is an independent open-source implementation targeting compatibility with TT DR14 measurement conventions and foobar2000's `foo_dr_meter v1.0.8` / `dr.loudness-war.info` log format; it is not affiliated with or endorsed by Pleasurize Music Foundation or the authors of `foo_dr_meter`.
+- **License:** `GPL-3.0-or-later`. See [LICENSE](LICENSE).
+- **Fooyin:** Built against [fooyin](https://github.com/fooyin/fooyin) (`GPL-3.0-or-later`, Copyright © Luke Taylor). `src/plugin/drscanner.cpp` adapts CUE/segment frame slicing helpers, channel position label mapping, and the scanner worker pattern from fooyin; `.clang-format` comes from fooyin.
+- **Compatibility:** `fooyin-drmeter` is an independent open-source implementation targeting TT DR14 measurement conventions and foobar2000 `foo_dr_meter v1.0.8` / `dr.loudness-war.info` log compatibility. Neither Pleasurize Music Foundation nor the authors of `foo_dr_meter` endorse or affiliate with this project.
