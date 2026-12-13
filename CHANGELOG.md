@@ -7,12 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
 ### Changed
 - Target Fooyin `0.16.0` (`FOOYIN_MIN_VERSION = 0.16.0`) in `CMakeLists.txt`, CI workflows (Arch Linux, Ubuntu 24.04 Linux SDK, Fedora 45), release bundle workflow, issue template, `README.md`, and `docs/DR_SPEC.md`.
 - `DrTagWriter`: add defensive `!track.isVirtual()` guard to `isTrackTagWritable()` and document why CUE tracks remain skipped on Fooyin `0.16.0` (CUE `REM` field names disallow spaces, rejecting `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE`).
 - `DrScanner`: avoid capturing `this` across threads in `DrScanner::startScan()` (`QMetaObject::invokeMethod` captures `DrWorker*`).
 - `tests/integration_scanner_test.cpp`: isolate `XDG_CONFIG_HOME` (`QTemporaryDir`) and enable `QStandardPaths::setTestModeEnabled(true)` in `main()`, and expand `DrTagWriterTest` with real on-disk `.cue` files and multi-track CUE batch coverage for Fooyin `0.16.0`.
-- Derive `FOOYIN_SDK_VERSION` and `FOOYIN_QT_VERSION` from workflow `env` variables in `.github/workflows/ci.yml` and `.github/workflows/release.yml`, add `workflow_dispatch` to `release.yml`, add `unzip` `.fyplugin` layout verification to both workflows, and align `README.md` with the plugin repository blueprint (core `rgscanner`/`vumeter` boundary, settings table, related plugins table, and `v0.2.0` vs `main` prebuilt release notice).
+- Derive `FOOYIN_SDK_VERSION` and `FOOYIN_QT_VERSION` from workflow `env` variables in `.github/workflows/ci.yml` and `.github/workflows/release.yml`, add `workflow_dispatch` to `release.yml`, add `unzip` `.fyplugin` layout verification to both workflows, document fooyin `0.16.0` / `0.16.1` SDK ABI compatibility (`org.fooyin.fooyin.plugin/2`) in `release.yml` and `README.md`, and align `README.md` with the plugin repository blueprint (core `rgscanner`/`vumeter` boundary, settings table, related plugins table, and separate `.fyplugin` vs source uninstall instructions).
 
 ### Fixed
 - `DrResultsDialog`: heap-allocate parented modal `QDialog` / `QFileDialog` / `QMenu` (`QPointer`) during `.exec()`, open status `QMessageBox` notifications with `Qt::WA_DeleteOnClose` + `open()`, and guard `this` with `QPointer<DrResultsDialog>` across nested modal event loops in `onWriteLog()` to prevent stack-object double-free or use-after-free if plugin shutdown closes the dialog.
@@ -82,7 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-threaded offline `DrScanner` supporting standard lossless/lossy PCM, sample-exact CUE subsong slicing, and DSF/DSD64 decoding via Fooyin's `AudioLoader`.
 - `DrResultsDialog`, `DrProgressDialog`, multi-album directory log export (`DrLogExporter`), and safe `DYNAMIC RANGE` / `ALBUM DYNAMIC RANGE` tag writing (`DrTagWriter`).
 
-[Unreleased]: https://github.com/husubtw/fooyin-drmeter/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/husubtw/fooyin-drmeter/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/husubtw/fooyin-drmeter/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/husubtw/fooyin-drmeter/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/husubtw/fooyin-drmeter/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/husubtw/fooyin-drmeter/compare/v0.1.0...v0.1.1

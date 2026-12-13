@@ -15,8 +15,8 @@ Offline Dynamic Range (`TT DR14`) scanner plugin for [fooyin](https://github.com
 
 - Per-track and Official Album TT DR14 calculation grouped by album tags, falling back to directory path for untagged tracks.
 - Per-channel DR, AES17 RMS, and unclipped sample peak (including `> 0 dBFS` float peaks) for mono, stereo, and multichannel tracks, excluding `LFE` and `LFE2` channels from the DR average.
-- Interactive `DR Meter Results` dialog with 3-state numeric column sorting (`Ascending -> Descending -> Unsorted`, pinning `Error` rows and empty channel cells at the bottom) and `Ctrl+C` or right-click **Copy** for selected rows.
-- Native fooyin settings under **Settings -> Advanced -> Tools -> DR Meter** for album grouping pattern, default log file name with path-safety validation, single-track `ALBUM DYNAMIC RANGE` tag writing, and verbose table columns.
+- Interactive `DR Meter Results` dialog with 3-state numeric column sorting (`Ascending → Descending → Unsorted`, pinning `Error` rows and empty channel cells at the bottom) and `Ctrl+C` or right-click **Copy** for selected rows.
+- Native fooyin settings under **Settings → Advanced → Tools → DR Meter** for album grouping pattern, default log file name with path-safety validation, single-track `ALBUM DYNAMIC RANGE` tag writing, and verbose table columns.
 - Sample-exact CUE subsong analysis (external `.cue` and embedded cuesheets) and DSF/DSD decoding through fooyin's `AudioLoader`.
 - Single- and multi-album `foo_dr.txt` export with directory grouping and overwrite confirmation, plus clipboard export for logs and TSV tables.
 - Extra-tag writing for `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE`.
@@ -27,7 +27,7 @@ See [docs/DR_SPEC.md](docs/DR_SPEC.md) for algorithm math and formatting rules.
 
 - **Tested platforms:** Linux with fooyin `0.16.0` (Arch Linux, Fedora 45, Ubuntu 24.04 SDK).
 - **Plugin ABI:** Native C++ binaries bind to the fooyin plugin IID and Qt 6 ABI. Rebuild or reinstall after fooyin upgrades.
-- **Prebuilt releases:** GitHub Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`) for the fooyin version in the filename. The published `v0.2.0` release targets fooyin `0.15.1`; for fooyin `0.16.0`, build from `main` until a `0.16.0` release ships. Build from source on Arch Linux, Fedora, or Flatpak.
+- **Prebuilt releases:** GitHub Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on both fooyin `0.16.0` and `0.16.1`. Build from source on Arch Linux, Fedora, or Flatpak.
 - **Build dependencies:** C++23 compiler with `<format>` (GCC 13+ or Clang; Debian 12 GCC 12 lacks `<format>`), CMake `>= 3.21`, Ninja, Qt `6.4+`, and fooyin `0.16.0` headers or SDK. Enabling tests (`-DBUILD_TESTING=ON`) requires GoogleTest.
 - **Untested platforms:** Windows and FreeBSD remain untested (PRs welcome).
 
@@ -45,11 +45,11 @@ See [docs/DR_SPEC.md](docs/DR_SPEC.md) for algorithm math and formatting rules.
 ### Prebuilt `.fyplugin` (Ubuntu 24.04 x64)
 
 > [!IMPORTANT]
-> Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`) and the exact fooyin version in the filename (`fooyin<ver>`). They do not load on Arch Linux, Fedora, or Flatpak. The current `v0.2.0` release targets fooyin `0.15.1`; build from `main` for fooyin `0.16.0` until a `0.16.0` release ships.
+> Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on both fooyin `0.16.0` and `0.16.1`. They do not load on Arch Linux, Fedora, or Flatpak; build from source on those systems.
 
-1. Download the matching `.fyplugin` archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases).
+1. Download the `.fyplugin` archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases/latest).
 2. Verify the checksum: `sha256sum -c SHA256SUMS.txt`
-3. Install in fooyin via **Settings -> Plugins -> Install...** (or drag and drop onto the Plugins page) and restart fooyin.
+3. Install in fooyin via **Settings → Plugins → Install...** (or drag and drop onto the Plugins page) and restart fooyin.
 
 ### Arch Linux
 
@@ -115,24 +115,27 @@ cmake --build build-bundle --target package_plugin
 
 Pass `-DCMAKE_PREFIX_PATH="$PWD/fooyin-sdk"` when building against the SDK tarball.
 
-CMake writes `build-bundle/fooyin-drmeter-linux-x64.fyplugin`. Install it through **Settings -> Plugins -> Install...** on native packages or AppImage matching the host fooyin and Qt 6 ABI. Host-built bundles do not load in Flatpak, which requires building inside the matching `org.kde.Sdk` runtime.
+CMake writes `build-bundle/fooyin-drmeter-linux-x64.fyplugin`. Install it through **Settings → Plugins → Install...** on native packages or AppImage matching the host fooyin and Qt 6 ABI. Host-built bundles do not load in Flatpak, which requires building inside the matching `org.kde.Sdk` runtime.
 
 ### Uninstall
 
-```bash
-rm -f ~/.local/lib/fooyin/plugins/fyplugin_drmeter.so
-```
+- **`.fyplugin` bundle:** Open **Settings → Plugins**, select **DR Meter**, click **Remove**, and restart fooyin.
+- **Source install (`~/.local`):** Delete the shared library and restart fooyin:
+
+  ```bash
+  rm -f ~/.local/lib/fooyin/plugins/fyplugin_drmeter.so
+  ```
 
 ## Usage & Settings
 
 1. Select one or more tracks or albums in fooyin.
 2. Right-click and choose **Dynamic Range Meter** (bindable in fooyin Shortcuts as `DrMeter.MeasureDynamicRange`).
 3. Review track and per-channel DR, RMS, and Peak values:
-   - Click any column header to cycle sorting (`Ascending -> Descending -> Unsorted`); `Error` rows and missing channel cells stay pinned at the bottom.
+   - Click any column header to cycle sorting (`Ascending → Descending → Unsorted`); `Error` rows and missing channel cells stay pinned at the bottom.
    - Select rows and press `Ctrl+C` (or right-click **Copy**) to copy selected rows as TSV without a header.
    - Click **Update File Tags**, **Write Log**, **Copy Log**, or **Copy Results** (copies valid rows with a header in the active sort order and column layout).
 
-Configure plugin options under **Settings -> Advanced -> Tools -> DR Meter**:
+Configure plugin options under **Settings → Advanced → Tools → DR Meter**:
 
 | Setting | Key | Options / Validation | Default |
 | --- | --- | --- | --- |

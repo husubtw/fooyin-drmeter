@@ -82,4 +82,5 @@ jobs:
           body: |
             > [!IMPORTANT]
             > **ABI Compatibility Notice:** The attached `.fyplugin` bundle targets the **Ubuntu 24.04 / fooyin ${{ env.FOOYIN_SDK_VERSION }} / Qt ${{ env.FOOYIN_QT_VERSION }} (`x86_64`)** ABI.
+            > The bundle built against the fooyin `0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) works on both fooyin `0.16.0` and `0.16.1`.
             > It will not load on Arch Linux, Fedora, or Flatpak. Build from source on those systems using the [README](https://github.com/husubtw/fooyin-drmeter#install).
