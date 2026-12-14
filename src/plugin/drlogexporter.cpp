@@ -10,10 +10,21 @@
 #include <QSaveFile>
 
 #include <unordered_map>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
 namespace Fooyin::DrMeter {
+namespace {
+QString directoryLookupKey(const QString& cleanDir)
+{
+#ifdef Q_OS_WIN
+    return cleanDir.toCaseFolded();
+#else
+    return cleanDir;
+#endif
+}
+} // namespace
 LogFormatOptions DrLogExporter::buildLogFormatOptions(const QDateTime& timestamp)
 {
     QString fooyinVer = QCoreApplication::applicationVersion().trimmed();
@@ -69,11 +80,12 @@ std::vector<LogWriteTarget> DrLogExporter::planDirectoryLogWrites(const std::vec
             continue;
         }
         const QString cleanDir = QDir::cleanPath(trimmedDir);
+        const QString dirKey   = directoryLookupKey(cleanDir);
 
-        const auto it = targetIndexByDir.find(cleanDir);
+        const auto it = targetIndexByDir.find(dirKey);
         if(it == targetIndexByDir.end()) {
             const size_t idx = targets.size();
-            targetIndexByDir.emplace(cleanDir, idx);
+            targetIndexByDir.emplace(dirKey, idx);
 
             LogWriteTarget target;
             target.directory     = cleanDir;

@@ -92,7 +92,7 @@ Links `drmeter_plugin_logic`, `Fooyin::Core`, `Fooyin::Gui`, and `Fooyin::Utils`
 
 ### 4.1. Album Grouping
 - Default grouping pattern: `%album artist% | %date% | %album% | %discnumber%` evaluated via Fooyin's `ScriptParser`.
-- Fallback key when all fields are empty: parent directory path.
+- Fallback key when all fields are empty: parent directory path (case-folded on Windows while preserving the original cleaned path for display and output).
 - Parent directory resolution: uses the archive file's parent directory for valid `unpack://` tracks with an absolute `archivePath()`, and returns an empty directory (never `QDir::currentPath()`) for remote, virtual, malformed archive, or non-absolute tracks so later valid tracks in the same group can populate `group.directory`.
 - Each album group computes its own `Official DR value`.
 
@@ -151,10 +151,10 @@ Codec:             FLAC
 ### 5.2. `Write Log` Behavior
 - **Single album:** Open `QFileDialog::getSaveFileName` defaulting to `<album_dir>/foo_dr.txt` (using the normalized `DrMeter/LogFileName`).
 - **Multiple albums:**
-  - Group album blocks by target directory after normalizing `DrMeter/LogFileName` via `DrSettings::normalizeLogFileName()`.
+  - Group album blocks by target directory after normalizing `DrMeter/LogFileName` via `DrSettings::normalizeLogFileName()` (case-folding directory lookup keys on Windows while preserving the original cleaned path for output).
   - Albums without a valid absolute local directory (empty, relative, remote, virtual, or malformed archive paths) are skipped from automatic multi-directory planning instead of falling back to `QDir::currentPath()` (CWD).
   - If multiple albums/discs share the same directory, concatenate their blocks into one log file so they do not overwrite each other.
-  - Show a single confirmation dialog listing all target log paths (explicitly flagging any existing files that will be overwritten). Upon confirmation, write all files atomically via `QSaveFile` as UTF-8, rejecting empty/whitespace-only paths and directory targets (`QFileInfo::isDir()`), and report successes and per-file errors.
+  - Show a single confirmation dialog listing all target log paths (explicitly flagging any existing files that will be overwritten). Upon confirmation, write all files atomically via `QSaveFile` as UTF-8 with LF (`\n`) line endings across all platforms, rejecting empty/whitespace-only paths and directory targets (`QFileInfo::isDir()`), and report successes and per-file errors.
 
 ---
 
@@ -192,12 +192,12 @@ Codec:             FLAC
 Settings are persisted in Fooyin's `SettingsManager` (`fileValue()` / `fileSet()`) and exposed in Fooyin's **Settings → Advanced → Tools → DR Meter** via `GuiPluginContext::advancedSettingsRegistry` under the following keys and defaults:
 - `DrMeter/AlbumGroupingPattern`: `"%album artist% | %date% | %album% | %discnumber%"` (`LineEdit`, trims whitespace and reverts empty values to default)
 - `DrMeter/LogFileName`: `"foo_dr.txt"` (`LineEdit`)
-  - Validated (`DrSettings::validateLogFileName()`) in the Advanced settings UI and normalized (`DrSettings::normalizeLogFileName()`) on read, write, and defensively in `DrLogExporter::planDirectoryLogWrites()`: after trimming whitespace, empty values revert to `"foo_dr.txt"`, and `.`, `..`, path separators (`/`, `\`), `:` (drive/URI), or ASCII control characters (`< 0x20` or `0x7F`) are rejected in UI validation and safely fall back to `"foo_dr.txt"`.
+  - Validated (`DrSettings::validateLogFileName()`) in the Advanced settings UI and normalized (`DrSettings::normalizeLogFileName()`) on read, write, and defensively in `DrLogExporter::planDirectoryLogWrites()`: after trimming whitespace, empty values revert to `"foo_dr.txt"`, and `.`, `..`, trailing `.` or space, path separators (`/`, `\`), Windows-forbidden characters (`:`, `<`, `>`, `"`, `|`, `?`, `*`), Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`..`COM9`, `LPT1`..`LPT9`, case-insensitive, with or without extensions), or ASCII control characters (`< 0x20` or `0x7F`) are rejected in UI validation and fall back to `"foo_dr.txt"`.
 - `DrMeter/WriteAlbumDrForSingleTrack`: `true` (`CheckBox`)
 - `DrMeter/VerboseDialog`: `true` (`CheckBox`, toggles per-channel DR/RMS/Peak columns in `DR Meter Results`)
 
 ---
 
 ## 8. Release & Plugin ABI Policy
-- `.github/workflows/release.yml` builds and attaches a prebuilt `.fyplugin` bundle (`fooyin-drmeter-<tag>-ubuntu24.04-fooyin0.16.0-qt6.4-x64.fyplugin`) and `SHA256SUMS.txt` on pushed `v*` tags using the verified Fooyin `0.16.0` Ubuntu 24.04 Linux SDK.
-- Because Fooyin plugins are native C++ binaries bound to the Fooyin plugin IID and Qt 6 ABI, the prebuilt release bundle targets **Ubuntu 24.04 / Fooyin 0.16.0 / Qt 6.4 (`x86_64`)** only and is incompatible with Arch Linux, Fedora, or Flatpak (those environments must build from source).
+- `.github/workflows/release.yml` builds and attaches prebuilt `.fyplugin` bundles (`fooyin-drmeter-<tag>-ubuntu24.04-fooyin0.16.0-qt6.4-x64.fyplugin` and `fooyin-drmeter-<tag>-windows-x64-fooyin0.16.0-qt6.12.fyplugin`) paired with a combined `SHA256SUMS.txt` on pushed `v*` tags using the pinned Fooyin `0.16.0` Linux and Windows x64 SDKs.
+- Because Fooyin plugins are native C++ binaries bound to the Fooyin plugin IID (`org.fooyin.fooyin.plugin/2`) and Qt 6 ABI, the Linux bundle targets **Ubuntu 24.04 / Fooyin 0.16.0 / Qt 6.4 (`x86_64`)** (and is incompatible with Arch Linux, Fedora, or Flatpak, which build from source), and the Windows bundle targets **Windows x64 / Fooyin 0.16.0 / Qt 6.12 (MSVC)** for Fooyin `0.16.x`.

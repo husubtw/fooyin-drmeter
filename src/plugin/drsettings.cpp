@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 
 #include <algorithm>
+#include <array>
 
 using namespace Qt::StringLiterals;
 
@@ -19,14 +20,27 @@ QString trimOrDefault(const QString& raw, const QString& fallback)
 
 bool isSafeLogFileName(const QString& trimmed)
 {
-    if(trimmed.isEmpty() || trimmed == u"."_s || trimmed == u".."_s) {
+    if(trimmed.isEmpty() || trimmed == u"."_s || trimmed == u".."_s || trimmed.endsWith(u'.')
+       || trimmed.endsWith(u' ')) {
         return false;
     }
 
-    return std::ranges::all_of(trimmed, [](const QChar ch) {
+    static constexpr QStringView ForbiddenChars{u"/\\:<>\"|?*"};
+    const bool hasValidChars = std::ranges::all_of(trimmed, [](const QChar ch) {
         const ushort code = ch.unicode();
-        return ch != u'/' && ch != u'\\' && ch != u':' && code >= 0x20U && code != 0x7FU;
+        return code >= 0x20U && code != 0x7FU && !ForbiddenChars.contains(ch);
     });
+    if(!hasValidChars) {
+        return false;
+    }
+
+    const QString baseName = trimmed.section(u'.', 0, 0).trimmed().toUpper();
+    static constexpr std::array ReservedNames{
+        "CON"_L1,  "PRN"_L1,  "AUX"_L1,  "NUL"_L1,  "COM1"_L1, "COM2"_L1, "COM3"_L1, "COM4"_L1,
+        "COM5"_L1, "COM6"_L1, "COM7"_L1, "COM8"_L1, "COM9"_L1, "LPT1"_L1, "LPT2"_L1, "LPT3"_L1,
+        "LPT4"_L1, "LPT5"_L1, "LPT6"_L1, "LPT7"_L1, "LPT8"_L1, "LPT9"_L1,
+    };
+    return std::ranges::find(ReservedNames, baseName) == ReservedNames.cend();
 }
 } // namespace
 
@@ -140,8 +154,8 @@ QString DrSettings::validateLogFileName(const QString& fileName)
 
     return QCoreApplication::translate(
         "DrSettings",
-        "Log file name cannot be '.' or '..' and must not contain path separators ('/', '\\'), ':', or control "
-        "characters.");
+        "Log file name cannot be '.', '..', or a Windows reserved device name, must not end with '.' or space, "
+        "and must not contain path separators, '<', '>', ':', '\"', '|', '?', '*', or control characters.");
 }
 
 bool DrSettings::defaultWriteAlbumDrForSingleTrack() noexcept

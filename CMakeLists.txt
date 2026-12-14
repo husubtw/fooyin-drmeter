@@ -15,6 +15,18 @@ option(BUILD_TESTING "Build unit and integration tests" OFF)
 
 include(CTest)
 
+function(drmeter_apply_target_options target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8 /Zc:__cplusplus /W4)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    if(WIN32)
+        target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+endfunction()
+
 if(DRMETER_BUILD_PLUGIN)
     find_package(Fooyin ${FOOYIN_MIN_VERSION} REQUIRED)
 endif()
@@ -49,9 +61,7 @@ set_target_properties(
         POSITION_INDEPENDENT_CODE ON
 )
 
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(drmeter_core PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+drmeter_apply_target_options(drmeter_core)
 
 if(DRMETER_BUILD_PLUGIN)
     add_library(
@@ -95,9 +105,7 @@ if(DRMETER_BUILD_PLUGIN)
             POSITION_INDEPENDENT_CODE ON
     )
 
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(drmeter_plugin_logic PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
+    drmeter_apply_target_options(drmeter_plugin_logic)
 
     create_fooyin_plugin(
         drmeter
@@ -123,11 +131,10 @@ if(DRMETER_BUILD_PLUGIN)
         PROPERTIES
             CXX_EXTENSIONS OFF
             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
     )
 
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(drmeter PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
+    drmeter_apply_target_options(drmeter)
 
     set(DRMETER_PLUGIN_INSTALL_DIR
         "${FOOYIN_PLUGIN_INSTALL_DIR}"
@@ -154,7 +161,22 @@ if(DRMETER_BUILD_PLUGIN)
 endif()
 
 if(BUILD_TESTING)
-    find_package(GTest REQUIRED)
+    find_package(GTest QUIET)
+    if(NOT GTest_FOUND)
+        include(FetchContent)
+        set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+        set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+        if(MSVC)
+            set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+        endif()
+        FetchContent_Declare(
+            googletest
+            GIT_REPOSITORY https://github.com/google/googletest.git
+            GIT_TAG v1.16.0
+            GIT_SHALLOW TRUE
+        )
+        FetchContent_MakeAvailable(googletest)
+    endif()
     include(GoogleTest)
 
     add_executable(
@@ -167,11 +189,9 @@ if(BUILD_TESTING)
     target_compile_features(drmeter_core_tests PRIVATE cxx_std_23)
     set_target_properties(drmeter_core_tests PROPERTIES CXX_EXTENSIONS OFF)
 
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(drmeter_core_tests PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
+    drmeter_apply_target_options(drmeter_core_tests)
 
-    gtest_discover_tests(drmeter_core_tests)
+    gtest_discover_tests(drmeter_core_tests DISCOVERY_MODE PRE_TEST)
 
     if(DRMETER_BUILD_PLUGIN)
         add_executable(
@@ -183,10 +203,8 @@ if(BUILD_TESTING)
         target_compile_features(drmeter_integration_tests PRIVATE cxx_std_23)
         set_target_properties(drmeter_integration_tests PROPERTIES AUTOMOC ON CXX_EXTENSIONS OFF)
 
-        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-            target_compile_options(drmeter_integration_tests PRIVATE -Wall -Wextra -Wpedantic)
-        endif()
+        drmeter_apply_target_options(drmeter_integration_tests)
 
-        gtest_discover_tests(drmeter_integration_tests)
+        gtest_discover_tests(drmeter_integration_tests DISCOVERY_MODE PRE_TEST)
     endif()
 endif()

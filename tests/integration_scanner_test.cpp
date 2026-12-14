@@ -24,16 +24,25 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <thread>
+#include <utility>
+#include <variant>
 #include <vector>
 
 using namespace Qt::StringLiterals;
 
 namespace Fooyin::DrMeter {
 namespace {
+QString testAbsPath(const QString& relativePath)
+{
+    return QDir::cleanPath(QDir{QDir::rootPath()}.filePath(relativePath));
+}
+
 class StubAudioReader final : public AudioReader
 {
 public:
@@ -366,28 +375,33 @@ private:
 
 TEST(DrAlbumGrouperTest, GroupsByScriptPatternDiscNumberAndFallsBackToDirectory)
 {
-    Track t1{u"/music/album_a/01.flac"_s};
+    const QString albumADir      = testAbsPath(u"music/album_a"_s);
+    const QString albumADisc2Dir = testAbsPath(u"music/album_a/disc2"_s);
+    const QString untaggedOneDir = testAbsPath(u"music/untagged_one"_s);
+    const QString untaggedTwoDir = testAbsPath(u"music/untagged_two"_s);
+
+    Track t1{QDir{albumADir}.filePath(u"01.flac"_s)};
     t1.setAlbumArtists({u"Example Artist"_s});
     t1.setDate(u"2020"_s);
     t1.setAlbum(u"Example Album"_s);
     t1.setDiscNumber(u"1"_s);
 
-    Track t2{u"/music/album_a/02.flac"_s};
+    Track t2{QDir{albumADir}.filePath(u"02.flac"_s)};
     t2.setAlbumArtists({u"Example Artist"_s});
     t2.setDate(u"2020"_s);
     t2.setAlbum(u"Example Album"_s);
     t2.setDiscNumber(u"1"_s);
 
-    Track t3{u"/music/album_a/disc2/01.flac"_s};
+    Track t3{QDir{albumADisc2Dir}.filePath(u"01.flac"_s)};
     t3.setAlbumArtists({u"Example Artist"_s});
     t3.setDate(u"2020"_s);
     t3.setAlbum(u"Example Album"_s);
     t3.setDiscNumber(u"2"_s);
 
     // Untagged tracks in two different folders must fall back to parent directory path
-    Track u1{u"/music/untagged_one/a.flac"_s};
-    Track u2{u"/music/untagged_one/b.flac"_s};
-    Track u3{u"/music/untagged_two/c.flac"_s};
+    Track u1{QDir{untaggedOneDir}.filePath(u"a.flac"_s)};
+    Track u2{QDir{untaggedOneDir}.filePath(u"b.flac"_s)};
+    Track u3{QDir{untaggedTwoDir}.filePath(u"c.flac"_s)};
 
     const auto groups
         = DrAlbumGrouper::groupTracks({t1, u1, t2, t3, u2, u3}, DrSettings::defaultAlbumGroupingPattern());
@@ -395,11 +409,11 @@ TEST(DrAlbumGrouperTest, GroupsByScriptPatternDiscNumberAndFallsBackToDirectory)
     ASSERT_EQ(groups.size(), 4U);
     EXPECT_EQ(groups[0].tracks.size(), 2U); // Album A Disc 1 (t1, t2)
     EXPECT_EQ(groups[0].album, u"Example Album"_s);
-    EXPECT_EQ(groups[1].tracks.size(), 2U); // /music/untagged_one (u1, u2)
-    EXPECT_EQ(groups[1].groupKey, u"/music/untagged_one"_s);
+    EXPECT_EQ(groups[1].tracks.size(), 2U); // untagged_one (u1, u2)
+    EXPECT_EQ(groups[1].groupKey, untaggedOneDir);
     EXPECT_EQ(groups[2].tracks.size(), 1U); // Album A Disc 2 (t3)
-    EXPECT_EQ(groups[3].tracks.size(), 1U); // /music/untagged_two (u3)
-    EXPECT_EQ(groups[3].groupKey, u"/music/untagged_two"_s);
+    EXPECT_EQ(groups[3].tracks.size(), 1U); // untagged_two (u3)
+    EXPECT_EQ(groups[3].groupKey, untaggedTwoDir);
 
     EXPECT_EQ(parseTrackNumber(u"01"_s), 1);
     EXPECT_EQ(parseTrackNumber(u"01/08"_s), 1);
@@ -408,10 +422,32 @@ TEST(DrAlbumGrouperTest, GroupsByScriptPatternDiscNumberAndFallsBackToDirectory)
     EXPECT_EQ(parseTrackNumber(u"abc"_s), 0);
 }
 
+TEST(DrAlbumGrouperTest, GroupsUntaggedFallbackDirectoriesAccordingToPlatformCaseSensitivity)
+{
+    const QString mixedDir = testAbsPath(u"music/CaseAlbum"_s);
+    const QString lowerDir = testAbsPath(u"music/casealbum"_s);
+
+    const Track u1{QDir{mixedDir}.filePath(u"01.flac"_s)};
+    const Track u2{QDir{lowerDir}.filePath(u"02.flac"_s)};
+
+    const auto groups = DrAlbumGrouper::groupTracks({u1, u2}, DrSettings::defaultAlbumGroupingPattern());
+#ifdef Q_OS_WIN
+    ASSERT_EQ(groups.size(), 1U);
+    EXPECT_EQ(groups[0].tracks.size(), 2U);
+    EXPECT_EQ(groups[0].groupKey, mixedDir);
+    EXPECT_EQ(groups[0].directory, mixedDir);
+#else
+    ASSERT_EQ(groups.size(), 2U);
+    EXPECT_EQ(groups[0].groupKey, mixedDir);
+    EXPECT_EQ(groups[1].groupKey, lowerDir);
+#endif
+}
+
 TEST(DrAlbumGrouperTest, HandlesArchiveRemoteVirtualMalformedAndPathlessTracksSafely)
 {
     // 1. Valid unpack:// archive track resolves to the archive file's parent directory
-    const QString archivePath = u"/music/archives/album.zip"_s;
+    const QString archiveDir  = testAbsPath(u"music/archives"_s);
+    const QString archivePath = QDir{archiveDir}.filePath(u"album.zip"_s);
     const QString archiveUrl  = u"unpack://zip|%1|file://%2!01.flac"_s.arg(archivePath.size()).arg(archivePath);
     Track validArchive{archiveUrl};
     validArchive.setAlbumArtists({u"Archive Artist"_s});
@@ -443,7 +479,8 @@ TEST(DrAlbumGrouperTest, HandlesArchiveRemoteVirtualMalformedAndPathlessTracksSa
     noPathFirst.setAlbum(u"Mixed Album"_s);
     noPathFirst.setDate(u"2024"_s);
 
-    Track validSecond{u"/music/real_album/02.flac"_s};
+    const QString realAlbumDir = testAbsPath(u"music/real_album"_s);
+    Track validSecond{QDir{realAlbumDir}.filePath(u"02.flac"_s)};
     validSecond.setAlbumArtists({u"Mixed Artist"_s});
     validSecond.setAlbum(u"Mixed Album"_s);
     validSecond.setDate(u"2024"_s);
@@ -453,12 +490,12 @@ TEST(DrAlbumGrouperTest, HandlesArchiveRemoteVirtualMalformedAndPathlessTracksSa
                                       DrSettings::defaultAlbumGroupingPattern());
 
     ASSERT_EQ(groups.size(), 5U);
-    EXPECT_EQ(groups[0].directory, u"/music/archives"_s);
+    EXPECT_EQ(groups[0].directory, archiveDir);
     EXPECT_TRUE(groups[1].directory.isEmpty());
     EXPECT_TRUE(groups[2].directory.isEmpty());
     EXPECT_TRUE(groups[3].directory.isEmpty());
     EXPECT_EQ(groups[4].tracks.size(), 2U);
-    EXPECT_EQ(groups[4].directory, u"/music/real_album"_s);
+    EXPECT_EQ(groups[4].directory, realAlbumDir);
 }
 
 TEST(DrTagWriterTest, EnforcesSafetyGuardsPreservesTagsAndReportsSummary)

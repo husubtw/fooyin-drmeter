@@ -1,11 +1,13 @@
 #include "core/drversion.h"
 #include "plugin/drlogexporter.h"
 #include "plugin/drresultsmodel.h"
+#include "plugin/drsettings.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 #include <gtest/gtest.h>
@@ -583,6 +585,76 @@ TEST(DrLogExporterTest, GroupsMultiAlbumByDirectoryConcatenatesAndDetectsOverwri
         ASSERT_TRUE(f.open(QIODevice::ReadOnly));
         const QByteArray bytes = f.readAll();
         EXPECT_EQ(std::string(bytes.constData(), static_cast<size_t>(bytes.size())), target.content);
+        EXPECT_EQ(bytes.indexOf('\r'), -1);
+    }
+}
+
+TEST(DrLogExporterTest, DeduplicatesDirectoriesAccordingToPlatformCaseSensitivity)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+
+    const QString mixedDir = tempDir.filePath(u"CaseAlbum"_s);
+    const QString lowerDir = tempDir.filePath(u"casealbum"_s);
+    ASSERT_TRUE(QDir{}.mkpath(mixedDir));
+#ifndef Q_OS_WIN
+    ASSERT_TRUE(QDir{}.mkpath(lowerDir));
+#endif
+
+    const ScannedAlbum album1      = makeValidAlbum(mixedDir, "Artist A", "Album One", 12, "Track One", 1);
+    const ScannedAlbum album2      = makeValidAlbum(lowerDir, "Artist A", "Album Two", 13, "Track Two", 1);
+    const LogFormatOptions options = DrLogExporter::buildLogFormatOptions(
+        QDateTime::fromString(u"2026-11-25 18:45:38"_s, u"yyyy-MM-dd HH:mm:ss"_s));
+
+    const auto targets = DrLogExporter::planDirectoryLogWrites({album1, album2}, u"foo_dr.txt"_s, options);
+#ifdef Q_OS_WIN
+    ASSERT_EQ(targets.size(), 1U);
+    EXPECT_EQ(targets[0].directory, QDir::cleanPath(mixedDir));
+    EXPECT_EQ(targets[0].filePath, QDir{QDir::cleanPath(mixedDir)}.filePath(u"foo_dr.txt"_s));
+    EXPECT_EQ(targets[0].albums.size(), 2U);
+#else
+    ASSERT_EQ(targets.size(), 2U);
+    EXPECT_EQ(targets[0].directory, QDir::cleanPath(mixedDir));
+    EXPECT_EQ(targets[1].directory, QDir::cleanPath(lowerDir));
+#endif
+}
+
+TEST(DrLogExporterTest, RejectsWindowsForbiddenCharactersTrailingDotsAndReservedDeviceNames)
+{
+    const QStringList unsafeWindowsNames{
+        u"bad<name.txt"_s, u"bad>name.txt"_s, u"bad\"name.txt"_s, u"bad|name.txt"_s, u"bad?name.txt"_s,
+        u"bad*name.txt"_s, u"foo_dr."_s,      u"foo_dr. "_s,      u"foo_dr.."_s,     u"CON"_s,
+        u"con"_s,          u"PRN"_s,          u"AUX"_s,           u"NUL"_s,          u"NUL.txt"_s,
+        u"nul.tar.gz"_s,   u"NUL .txt"_s,     u"COM1"_s,          u"com5.txt"_s,     u"COM9.log"_s,
+        u"LPT1"_s,         u"lpt4.txt"_s,     u"LPT9.dr.txt"_s,
+    };
+
+    for(const QString& unsafe : unsafeWindowsNames) {
+        EXPECT_EQ(DrSettings::normalizeLogFileName(unsafe), DrSettings::defaultLogFileName()) << unsafe.toStdString();
+        EXPECT_FALSE(DrSettings::validateLogFileName(unsafe).isEmpty()) << unsafe.toStdString();
+    }
+
+    const QStringList safeNames{
+        u"foo_dr.txt"_s, u"console.txt"_s, u"com10.txt"_s, u"lpt0.txt"_s, u"my_nul.txt"_s, u"album (2026) [FLAC].txt"_s,
+    };
+
+    for(const QString& safe : safeNames) {
+        EXPECT_EQ(DrSettings::normalizeLogFileName(safe), safe) << safe.toStdString();
+        EXPECT_TRUE(DrSettings::validateLogFileName(safe).isEmpty()) << safe.toStdString();
+    }
+
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString dir = tempDir.filePath(u"album"_s);
+    ASSERT_TRUE(QDir{}.mkpath(dir));
+    const ScannedAlbum album       = makeValidAlbum(dir, "Artist", "Album", 12, "Track", 1);
+    const LogFormatOptions options = DrLogExporter::buildLogFormatOptions(
+        QDateTime::fromString(u"2026-11-25 18:45:38"_s, u"yyyy-MM-dd HH:mm:ss"_s));
+
+    for(const QString& unsafe : {u"NUL.txt"_s, u"foo_dr."_s, u"dr*log.txt"_s}) {
+        const auto targets = DrLogExporter::planDirectoryLogWrites({album}, unsafe, options);
+        ASSERT_EQ(targets.size(), 1U) << unsafe.toStdString();
+        EXPECT_EQ(targets[0].filePath, QDir{dir}.filePath(u"foo_dr.txt"_s)) << unsafe.toStdString();
     }
 }
 

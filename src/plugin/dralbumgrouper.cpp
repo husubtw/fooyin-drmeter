@@ -4,12 +4,23 @@
 
 #include <core/scripting/scriptparser.h>
 
+#include <QDir>
 #include <QFileInfo>
 
 #include <unordered_map>
+#include <utility>
 
 namespace Fooyin::DrMeter {
 namespace {
+QString directoryLookupKey(const QString& cleanDir)
+{
+#ifdef Q_OS_WIN
+    return cleanDir.toCaseFolded();
+#else
+    return cleanDir;
+#endif
+}
+
 QString trackParentDirectory(const Track& track)
 {
     if(track.isRemote() || track.isVirtual()) {
@@ -22,7 +33,7 @@ QString trackParentDirectory(const Track& track)
     }
 
     const QFileInfo info{path};
-    return info.isAbsolute() ? info.absolutePath() : QString{};
+    return info.isAbsolute() ? QDir::cleanPath(info.absolutePath()) : QString{};
 }
 } // namespace
 
@@ -48,11 +59,12 @@ std::vector<AlbumGroup> DrAlbumGrouper::groupTracks(const TrackList& tracks, con
         const QString dirPath   = trackParentDirectory(track);
         const bool isEmptyEval  = evaluated.trimmed().isEmpty() || evaluated == emptyKey;
         const QString key       = isEmptyEval ? dirPath : evaluated;
+        const QString lookupKey = isEmptyEval ? directoryLookupKey(dirPath) : evaluated;
 
-        const auto it = groupIndexByKey.find(key);
+        const auto it = groupIndexByKey.find(lookupKey);
         if(it == groupIndexByKey.end()) {
             const size_t idx = groups.size();
-            groupIndexByKey.emplace(key, idx);
+            groupIndexByKey.emplace(lookupKey, idx);
 
             AlbumGroup group;
             group.groupKey    = key;

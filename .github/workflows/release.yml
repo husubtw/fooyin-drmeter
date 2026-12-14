@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release-bundle:
-    name: Build Ubuntu 24.04 .fyplugin Bundle and Publish Release
+  build-linux:
+    name: Build Ubuntu 24.04 .fyplugin Bundle
     runs-on: ubuntu-latest
     container:
       image: ubuntu:24.04
@@ -63,7 +63,7 @@ jobs:
           grep -Fx 'README.md' bundle-contents.txt
           grep -Fx 'licenses/LICENSE' bundle-contents.txt
 
-      - name: Prepare release asset and SHA256SUMS.txt
+      - name: Stage Linux release asset
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
@@ -71,11 +71,258 @@ jobs:
           SAFE_TAG="${TAG_NAME//\//-}"
           ASSET_NAME="fooyin-drmeter-${SAFE_TAG}-ubuntu24.04-fooyin${FOOYIN_SDK_VERSION}-qt${FOOYIN_QT_VERSION}-x64.fyplugin"
           cp build-bundle/fooyin-drmeter-linux-x64.fyplugin "dist/${ASSET_NAME}"
-          (cd dist && sha256sum "${ASSET_NAME}" > SHA256SUMS.txt)
-          cat dist/SHA256SUMS.txt
+          ls -la dist
+
+      - name: Upload Linux bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: bundle-linux
+          path: dist/*.fyplugin
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows x64 .fyplugin Bundle
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      FOOYIN_SDK_VERSION: '0.16.0'
+      FOOYIN_QT_VERSION: '6.12.0'
+      FOOYIN_QT_SHORT_VERSION: '6.12'
+      FOOYIN_SDK_SHA256: 7cab6c55c7a725c7f0f9f0b5d2096362f20e6eb138ad015746d1285cc40eec01
+      FOOYIN_RUNTIME_VERSION: '0.16.2'
+      FOOYIN_RUNTIME_SHA256: 8cfc9d711793297eac46b7d962785bb7e65edaa2d8a83c4ea234e2ac9e3965eb
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Qt 6.12.0 (MSVC 2022 x64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.FOOYIN_QT_VERSION }}
+          arch: win64_msvc2022_64
+          archives: qtbase
+          cache: true
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b
+
+      - name: Set up MSVC developer environment
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: amd64
+
+      - name: Ensure Ninja is installed
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ninja --version
+
+      - name: Download and verify Fooyin Windows SDK and portable runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $sdkUrl = "https://github.com/fooyin/fooyin/releases/download/v$($env:FOOYIN_SDK_VERSION)/fooyin-sdk-$($env:FOOYIN_SDK_VERSION)-windows-x64-msvc-qt$($env:FOOYIN_QT_SHORT_VERSION).zip"
+          curl.exe --fail --location --retry 3 --output fooyin-sdk.zip $sdkUrl
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download Fooyin Windows SDK" }
+          $sdkHash = (Get-FileHash -Algorithm SHA256 -Path fooyin-sdk.zip).Hash.ToLowerInvariant()
+          if ($sdkHash -ne $env:FOOYIN_SDK_SHA256.ToLowerInvariant()) {
+            throw "SDK SHA-256 mismatch: expected $($env:FOOYIN_SDK_SHA256), got $sdkHash"
+          }
+          Expand-Archive -Path fooyin-sdk.zip -DestinationPath fooyin-sdk-raw -Force
+          $sdkEntries = @(Get-ChildItem -Path fooyin-sdk-raw)
+          if ($sdkEntries.Count -eq 1 -and $sdkEntries[0].PSIsContainer) {
+            Move-Item -Path $sdkEntries[0].FullName -Destination fooyin-sdk
+            Remove-Item -Path fooyin-sdk-raw -Recurse -Force
+          } else {
+            Move-Item -Path fooyin-sdk-raw -Destination fooyin-sdk
+          }
+          if (-not (Test-Path 'fooyin-sdk\lib\cmake\fooyin\FooyinConfig.cmake')) {
+            throw "Expected fooyin-sdk\lib\cmake\fooyin\FooyinConfig.cmake not found after extraction"
+          }
+
+          $runtimeUrl = "https://github.com/fooyin/fooyin/releases/download/v$($env:FOOYIN_RUNTIME_VERSION)/fooyin-$($env:FOOYIN_RUNTIME_VERSION)-windows-x64-portable.zip"
+          curl.exe --fail --location --retry 3 --output fooyin-runtime.zip $runtimeUrl
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download Fooyin Windows portable runtime" }
+          $runtimeHash = (Get-FileHash -Algorithm SHA256 -Path fooyin-runtime.zip).Hash.ToLowerInvariant()
+          if ($runtimeHash -ne $env:FOOYIN_RUNTIME_SHA256.ToLowerInvariant()) {
+            throw "Runtime SHA-256 mismatch: expected $($env:FOOYIN_RUNTIME_SHA256), got $runtimeHash"
+          }
+          Expand-Archive -Path fooyin-runtime.zip -DestinationPath fooyin-runtime-raw -Force
+          $runtimeEntries = @(Get-ChildItem -Path fooyin-runtime-raw)
+          if ($runtimeEntries.Count -eq 1 -and $runtimeEntries[0].PSIsContainer) {
+            Move-Item -Path $runtimeEntries[0].FullName -Destination fooyin-runtime
+            Remove-Item -Path fooyin-runtime-raw -Recurse -Force
+          } else {
+            Move-Item -Path fooyin-runtime-raw -Destination fooyin-runtime
+          }
+          if (-not (Test-Path 'fooyin-runtime\fooyin_core.dll')) {
+            throw "Expected fooyin-runtime\fooyin_core.dll not found after extraction"
+          }
+
+      - name: Build .fyplugin bundle
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cmake -S . -B build-bundle -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_TESTING=OFF `
+            -DDRMETER_PACKAGE_BUNDLE=ON `
+            "-DCMAKE_PREFIX_PATH=$PWD/fooyin-sdk" `
+            "-DQt6_DIR=$env:QT_ROOT_DIR/lib/cmake/Qt6"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-bundle --target package_plugin
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify .fyplugin bundle contents, DLL imports, and runtime exports
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $bundle = (Resolve-Path 'build-bundle\fooyin-drmeter-windows-x64.fyplugin').Path
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($bundle)
+          try {
+            $entries = @(
+              $zip.Entries |
+                Where-Object { -not $_.FullName.EndsWith('/') } |
+                ForEach-Object { $_.FullName -replace '\\', '/' } |
+                Sort-Object
+            )
+          } finally {
+            $zip.Dispose()
+          }
+          Write-Host "Bundle entries:"
+          $entries | ForEach-Object { Write-Host "  $_" }
+          $expected = @('README.md', 'licenses/LICENSE', 'windows-x64/fyplugin_drmeter.dll') | Sort-Object
+          $diff = Compare-Object -ReferenceObject $expected -DifferenceObject $entries
+          if ($diff) {
+            throw "Bundle entries mismatch. Expected: $($expected -join ', '). Actual: $($entries -join ', ')"
+          }
+
+          $dllPath = (Resolve-Path 'build-bundle\fyplugin_drmeter.dll').Path
+          $dumpOutput = & dumpbin /nologo /dependents $dllPath
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin failed with exit code $LASTEXITCODE" }
+          $dumpOutput | ForEach-Object { Write-Host $_ }
+
+          $deps = @()
+          $inDeps = $false
+          foreach ($line in $dumpOutput) {
+            if ($line -match 'Image has the following dependencies:') {
+              $inDeps = $true
+              continue
+            }
+            if ($inDeps) {
+              if ($line -match '^\s+Summary\s*$') {
+                break
+              }
+              $trimmed = $line.Trim()
+              if ($trimmed -match '\.dll$') {
+                $deps += $trimmed
+              }
+            }
+          }
+          if ($deps.Count -eq 0) {
+            throw "No DLL dependencies parsed from dumpbin output"
+          }
+
+          $allowedPatterns = @(
+            '^fooyin_(core|gui|utils)\.dll$',
+            '^Qt6(Core|Gui|Widgets|Concurrent)\.dll$',
+            '^MSVCP140(_[A-Z0-9_]+)?\.dll$',
+            '^VCRUNTIME140(_[A-Z0-9_]+)?\.dll$',
+            '^api-ms-win-crt-.*\.dll$',
+            '^ucrtbase\.dll$',
+            '^(KERNEL32|USER32|ADVAPI32|SHELL32)\.dll$'
+          )
+          $unexpected = @()
+          foreach ($dep in $deps) {
+            if ($dep -imatch 'd\.dll$') {
+              $unexpected += "$dep (Debug CRT/DLL forbidden)"
+              continue
+            }
+            $matched = $false
+            foreach ($pattern in $allowedPatterns) {
+              if ($dep -imatch $pattern) {
+                $matched = $true
+                break
+              }
+            }
+            if (-not $matched) {
+              $unexpected += $dep
+            }
+          }
+          if ($unexpected.Count -gt 0) {
+            throw "Unexpected or forbidden DLL imports in fyplugin_drmeter.dll: $($unexpected -join ', ')"
+          }
+
+          $env:PATH = "$PWD\fooyin-runtime;$env:PATH"
+          $handle = [System.Runtime.InteropServices.NativeLibrary]::Load($dllPath)
+          try {
+            foreach ($symbol in @('qt_plugin_instance', 'qt_plugin_query_metadata_v2')) {
+              $ptr = [System.Runtime.InteropServices.NativeLibrary]::GetExport($handle, $symbol)
+              if ($ptr -eq [IntPtr]::Zero) {
+                throw "Export '$symbol' resolved to null pointer"
+              }
+              Write-Host "Verified export: $symbol"
+            }
+          } finally {
+            [System.Runtime.InteropServices.NativeLibrary]::Free($handle)
+          }
+
+      - name: Stage Windows release asset
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          $safeTag = $env:TAG_NAME -replace '/', '-'
+          $assetName = "fooyin-drmeter-$safeTag-windows-x64-fooyin$($env:FOOYIN_SDK_VERSION)-qt$($env:FOOYIN_QT_SHORT_VERSION).fyplugin"
+          Copy-Item -Path 'build-bundle\fooyin-drmeter-windows-x64.fyplugin' -Destination "dist\$assetName"
+          Get-ChildItem dist
+
+      - name: Upload Windows bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: bundle-windows
+          path: dist/*.fyplugin
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    env:
+      FOOYIN_LINUX_SDK_VERSION: '0.16.0'
+      FOOYIN_LINUX_QT_VERSION: '6.4'
+      FOOYIN_WINDOWS_SDK_VERSION: '0.16.0'
+      FOOYIN_WINDOWS_QT_VERSION: '6.12'
+    steps:
+      - name: Download bundle artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: bundle-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate and verify combined SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd dist
+          mapfile -t bundles < <(LC_ALL=C ls -1 *.fyplugin | sort)
+          if [ "${#bundles[@]}" -ne 2 ]; then
+            echo "ERROR: Expected 2 .fyplugin bundles in dist/, found ${#bundles[@]}"
+            ls -la
+            exit 1
+          fi
+          sha256sum "${bundles[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
@@ -84,6 +331,6 @@ jobs:
             dist/SHA256SUMS.txt
           body: |
             > [!IMPORTANT]
-            > **ABI Compatibility Notice:** The attached `.fyplugin` bundle targets the **Ubuntu 24.04 / fooyin ${{ env.FOOYIN_SDK_VERSION }} / Qt ${{ env.FOOYIN_QT_VERSION }} (`x86_64`)** ABI.
-            > The bundle built against the fooyin `${{ env.FOOYIN_SDK_VERSION }}` SDK (`org.fooyin.fooyin.plugin/2`) works on fooyin `0.16.x`.
-            > It will not load on Arch Linux, Fedora, or Flatpak. Build from source on those systems using the [README](https://github.com/husubtw/fooyin-drmeter#install).
+            > **ABI Compatibility Notice:**
+            > - **Ubuntu 24.04 (`x86_64`):** Built against the fooyin `${{ env.FOOYIN_LINUX_SDK_VERSION }}` SDK / Qt `${{ env.FOOYIN_LINUX_QT_VERSION }}` (`org.fooyin.fooyin.plugin/2`) for fooyin `0.16.x`. It will not load on Arch Linux, Fedora, or Flatpak; build from source on those systems using the [README](https://github.com/husubtw/fooyin-drmeter#install).
+            > - **Windows (`x64`):** Built against the fooyin `${{ env.FOOYIN_WINDOWS_SDK_VERSION }}` SDK / Qt `${{ env.FOOYIN_WINDOWS_QT_VERSION }}` (MSVC, `org.fooyin.fooyin.plugin/2`) for fooyin `0.16.x`.
