@@ -2,10 +2,10 @@
 
 [![CI](https://github.com/husubtw/fooyin-drmeter/actions/workflows/ci.yml/badge.svg)](https://github.com/husubtw/fooyin-drmeter/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/husubtw/fooyin-drmeter)](https://github.com/husubtw/fooyin-drmeter/releases/latest)
-[![Fooyin 0.16.0](https://img.shields.io/badge/Fooyin-0.16.0-blue.svg)](https://github.com/fooyin/fooyin)
+[![Fooyin 0.16.x](https://img.shields.io/badge/Fooyin-0.16.x-blue.svg)](https://github.com/fooyin/fooyin)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-Offline Dynamic Range (`TT DR14`) scanner plugin for [fooyin](https://github.com/fooyin/fooyin) `0.16.0`, matching foobar2000 `foo_dr_meter v1.0.8` measurements, dialog columns, and 80-column `foo_dr.txt` logs for `dr.loudness-war.info`. Fooyin core handles ReplayGain loudness scanning (`rgscanner`) and real-time level meters (`vumeter`); `fooyin-drmeter` adds offline TT DR14 analysis, log export, and DR tag writing.
+Offline Dynamic Range (`TT DR14`) scanner plugin for [fooyin](https://github.com/fooyin/fooyin) `0.16.x`, matching foobar2000 `foo_dr_meter v1.0.8` measurements, dialog columns, and 80-column `foo_dr.txt` logs for `dr.loudness-war.info`. Fooyin core handles ReplayGain loudness scanning (`rgscanner`) and real-time level meters (`vumeter`); `fooyin-drmeter` adds offline TT DR14 analysis, log export, and DR tag writing.
 
 ![DR Meter Results dialog displaying per-track and per-channel TT DR14, RMS, and Peak values](docs/example_dr_table.png)
 
@@ -25,10 +25,10 @@ See [docs/DR_SPEC.md](docs/DR_SPEC.md) for algorithm math and formatting rules.
 
 ## Compatibility & Requirements
 
-- **Tested platforms:** Linux with fooyin `0.16.0` (Arch Linux, Fedora 45, Ubuntu 24.04 SDK).
-- **Plugin ABI:** Native C++ binaries bind to the fooyin plugin IID and Qt 6 ABI. Rebuild or reinstall after fooyin upgrades.
-- **Prebuilt releases:** GitHub Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on both fooyin `0.16.0` and `0.16.1`. Build from source on Arch Linux, Fedora, or Flatpak.
-- **Build dependencies:** C++23 compiler with `<format>` (GCC 13+ or Clang; Debian 12 GCC 12 lacks `<format>`), CMake `>= 3.21`, Ninja, Qt `6.4+`, and fooyin `0.16.0` headers or SDK. Enabling tests (`-DBUILD_TESTING=ON`) requires GoogleTest.
+- **Tested platforms:** Linux with fooyin `0.16.x` (Arch Linux, Fedora 45, Ubuntu 24.04 SDK).
+- **Plugin ABI:** Native C++ binaries bind to the fooyin plugin IID (`org.fooyin.fooyin.plugin/2`) and Qt 6 ABI. Rebuild or reinstall after fooyin upgrades.
+- **Prebuilt releases:** GitHub Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on fooyin `0.16.x`. Build from source on Arch Linux, Fedora, or Flatpak.
+- **Build dependencies:** C++23 compiler with `<format>` (GCC 13+ or Clang; Debian 12 GCC 12 lacks `<format>`), CMake `>= 3.21`, Ninja, Qt `6.4+`, and fooyin `0.16.x` headers or SDK. Enabling tests (`-DBUILD_TESTING=ON`) requires GoogleTest.
 - **Untested platforms:** Windows and FreeBSD remain untested (PRs welcome).
 
 ## Install
@@ -45,7 +45,7 @@ See [docs/DR_SPEC.md](docs/DR_SPEC.md) for algorithm math and formatting rules.
 ### Prebuilt `.fyplugin` (Ubuntu 24.04 x64)
 
 > [!IMPORTANT]
-> Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on both fooyin `0.16.0` and `0.16.1`. They do not load on Arch Linux, Fedora, or Flatpak; build from source on those systems.
+> Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on fooyin `0.16.x`. They do not load on Arch Linux, Fedora, or Flatpak; build from source on those systems.
 
 1. Download the `.fyplugin` archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases/latest).
 2. Verify the checksum: `sha256sum -c SHA256SUMS.txt`
@@ -101,7 +101,7 @@ cmake --build --preset release
 cmake --install build-release --prefix ~/.local
 ```
 
-These package names and SDK tarball match Ubuntu 24.04 (`noble`) SONAMEs. Debian 13 and other derivatives need matching distro packages or a local fooyin build.
+Builds against the `0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) target fooyin `0.16.x`. These package names and SDK tarball match Ubuntu 24.04 (`noble`) SONAMEs. Debian 13 and other derivatives need matching distro packages or a local fooyin build.
 
 ### Build a `.fyplugin` Bundle
 
@@ -191,7 +191,7 @@ Raw file: [docs/foo_dr_example.txt](docs/foo_dr_example.txt)
 ## Known Limitations & Host Notes
 
 - **Tag writing:** **Update File Tags** writes `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` as plain integers (for example, `13`) and preserves other tags.
-- **CUE and read-only safety:** Tag writes skip CUE subsongs (external and embedded), archive entries, remote streams, virtual tracks, and read-only formats. Fooyin `0.16.0` supports CUE metadata editing, but its CUE `REM` field validator allows `[A-Za-z0-9_]` characters and rejects space-separated `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` tags.
+- **CUE and read-only safety:** Tag writes skip CUE subsongs (external and embedded), archive entries, remote streams, virtual tracks, and read-only formats. Fooyin `0.16.x` supports CUE metadata editing, but its CUE `REM` field validator allows `[A-Za-z0-9_]` characters and rejects space-separated `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE` tags.
 - **Lossy formats:** MP3, Opus, Ogg, and AAC entries omit the `Bits per sample:` line in `foo_dr.txt`.
 - **DSF / DSD:** Fooyin decodes DSD tracks to PCM before analysis. DR values stay within `±1 DR` of `foo_dr_meter`, while absolute dBFS peak and RMS values vary with DSD-to-PCM filter gain.
 
