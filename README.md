@@ -14,7 +14,7 @@ Offline Dynamic Range (`TT DR14`) scanner plugin for [fooyin](https://github.com
 ## Features
 
 - Per-track and Official Album TT DR14 calculation grouped by album tags, falling back to directory path for untagged tracks.
-- Per-channel DR, AES17 RMS, and unclipped sample peak (including `> 0 dBFS` float peaks) for mono, stereo, and multichannel tracks, excluding `LFE` and `LFE2` channels from the DR average.
+- Per-channel DR, AES17 RMS, and unclipped sample peak (including `> 0 dBFS` float peaks) for mono, stereo, and multichannel tracks, averaging all channels (including `LFE` and `LFE2`) to match `foo_dr_meter v1.0.8`.
 - Interactive `DR Meter Results` dialog with 3-state numeric column sorting (`Ascending → Descending → Unsorted`, pinning `Error` rows and empty channel cells at the bottom) and `Ctrl+C` or right-click **Copy** for selected rows.
 - Native fooyin settings under **Settings → Advanced → Tools → DR Meter** for album grouping pattern, default log file name with path-safety validation, single-track `ALBUM DYNAMIC RANGE` tag writing, and verbose table columns.
 - Sample-exact CUE subsong analysis (external `.cue` and embedded cuesheets) and DSF/DSD decoding through fooyin's `AudioLoader`.

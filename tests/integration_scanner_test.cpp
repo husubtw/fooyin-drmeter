@@ -1465,20 +1465,23 @@ TEST(DrScannerBehaviorTest, PartialFailureAlbumAveragesOnlyValidTracks)
     EXPECT_EQ(album.album.officialDr, 12);
 }
 
-TEST(DrScannerMetadataTest, ChannelLayoutFromAudioFormatMapsPositionsAndLfeFlags)
+TEST(DrScannerMetadataTest, ChannelLayoutFromAudioFormatMapsPositions)
 {
     using P = AudioFormat::ChannelPosition;
 
     EXPECT_TRUE(channelLayoutFromAudioFormat(AudioFormat{}).empty());
 
-    // Fallback default layout when AudioFormat has no explicit channel layout
+    // Fallback default layouts when AudioFormat has no explicit channel layout
+    const AudioFormat monoDefault{SampleFormat::S16, 44100, 1};
+    const auto monoLayout = channelLayoutFromAudioFormat(monoDefault);
+    ASSERT_EQ(monoLayout.size(), 1U);
+    EXPECT_EQ(monoLayout[0].label, "FC");
+
     const AudioFormat stereoDefault{SampleFormat::S16, 44100, 2};
     const auto stereoLayout = channelLayoutFromAudioFormat(stereoDefault);
     ASSERT_EQ(stereoLayout.size(), 2U);
     EXPECT_EQ(stereoLayout[0].label, "FL");
-    EXPECT_FALSE(stereoLayout[0].isLfe);
     EXPECT_EQ(stereoLayout[1].label, "FR");
-    EXPECT_FALSE(stereoLayout[1].isLfe);
 
     // Explicit layout containing both LFE and LFE2 plus UnknownPosition
     AudioFormat customFmt{SampleFormat::F64, 48000, 8};
@@ -1497,21 +1500,13 @@ TEST(DrScannerMetadataTest, ChannelLayoutFromAudioFormatMapsPositionsAndLfeFlags
     ASSERT_EQ(layout.size(), 8U);
 
     EXPECT_EQ(layout[0].label, "FL");
-    EXPECT_FALSE(layout[0].isLfe);
     EXPECT_EQ(layout[1].label, "FR");
-    EXPECT_FALSE(layout[1].isLfe);
     EXPECT_EQ(layout[2].label, "FC");
-    EXPECT_FALSE(layout[2].isLfe);
     EXPECT_EQ(layout[3].label, "LFE");
-    EXPECT_TRUE(layout[3].isLfe);
     EXPECT_EQ(layout[4].label, "LFE2");
-    EXPECT_TRUE(layout[4].isLfe);
     EXPECT_EQ(layout[5].label, "SL");
-    EXPECT_FALSE(layout[5].isLfe);
     EXPECT_EQ(layout[6].label, "SR");
-    EXPECT_FALSE(layout[6].isLfe);
     EXPECT_EQ(layout[7].label, "Ch8");
-    EXPECT_FALSE(layout[7].isLfe);
 }
 
 TEST(DrSettingsTest, DefaultsEmptyFallbacksPersistenceAndSingleTrackAlbumDrToggle)

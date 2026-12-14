@@ -36,7 +36,7 @@ private:
     uint64_t m_totalFrames{0};
     size_t m_currentBlockFrames{0};
 
-    std::vector<double> m_totalSumSq;
+    std::vector<double> m_sumWindowRmsSq;
     std::vector<double> m_totalPeak;
 
     std::vector<double> m_blockSumSq;

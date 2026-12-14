@@ -11,13 +11,11 @@ namespace Fooyin::DrMeter {
 struct ChannelInfo
 {
     std::string label;
-    bool isLfe{false};
 };
 
 struct ChannelDrResult
 {
     std::string channelLabel;
-    bool isLfe{false};
     double drDb{0.0};
     double rmsDb{-std::numeric_limits<double>::infinity()};
     double peakDb{-std::numeric_limits<double>::infinity()};

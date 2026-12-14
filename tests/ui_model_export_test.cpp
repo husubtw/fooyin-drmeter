@@ -96,8 +96,8 @@ ScannedAlbum makeValidAlbum(const QString& dir, const std::string& artist, const
     dr.metadata.bitsPerSample = 16;
     dr.metadata.bitrateKbps   = 800;
     dr.channels               = {
-        ChannelDrResult{"FL", false, 12.50, -16.40, -1.25},
-        ChannelDrResult{"FR", false, 13.50, -16.60, -0.002},
+        ChannelDrResult{"FL", 12.50, -16.40, -1.25},
+        ChannelDrResult{"FR", 13.50, -16.60, -0.002},
     };
 
     ScannedTrack st;
@@ -124,8 +124,8 @@ TEST(DrResultsModelTest, FormatsStereoMultichannelMixedAndFailedTracks)
     stereoTrack.dr.metadata.trackNumber = 2;
     stereoTrack.dr.metadata.title       = "Track Two";
     stereoTrack.dr.channels             = {
-        ChannelDrResult{"FL", false, 12.92, -20.16, -1.92},
-        ChannelDrResult{"FR", false, 13.89, -19.93, -0.002},
+        ChannelDrResult{"FL", 12.92, -20.16, -1.92},
+        ChannelDrResult{"FR", 13.89, -19.93, -0.002},
     };
     album.tracks.push_back(stereoTrack);
 
@@ -136,13 +136,13 @@ TEST(DrResultsModelTest, FormatsStereoMultichannelMixedAndFailedTracks)
     surroundTrack.dr.metadata.trackNumber = 3;
     surroundTrack.dr.metadata.title       = "Surround Mix";
     surroundTrack.dr.channels             = {
-        ChannelDrResult{"FL", false, 11.10, -18.00, -1.00},
-        ChannelDrResult{"FR", false, 11.20, -18.10, -1.10},
-        ChannelDrResult{"FC", false, 10.50, -19.00, -2.00},
-        ChannelDrResult{"LFE", true, 0.00, -std::numeric_limits<double>::infinity(),
+        ChannelDrResult{"FL", 11.10, -18.00, -1.00},
+        ChannelDrResult{"FR", 11.20, -18.10, -1.10},
+        ChannelDrResult{"FC", 10.50, -19.00, -2.00},
+        ChannelDrResult{"LFE", 0.00, -std::numeric_limits<double>::infinity(),
                         -std::numeric_limits<double>::infinity()},
-        ChannelDrResult{"BL", false, 12.00, -21.00, -3.00},
-        ChannelDrResult{"BR", false, 12.10, -21.10, -3.10},
+        ChannelDrResult{"BL", 12.00, -21.00, -3.00},
+        ChannelDrResult{"BR", 12.10, -21.10, -3.10},
     };
     album.tracks.push_back(surroundTrack);
 
@@ -220,8 +220,8 @@ TEST(DrResultsModelTest, SanitizesChannelLabelsAndFailedTrackNamesMatchingFormat
     track1.dr.metadata.trackNumber = 1;
     track1.dr.metadata.title       = "Track\tOne\n\x07";
     track1.dr.channels             = {
-        ChannelDrResult{"F\tL\n\x01", false, 12.10, -16.00, -1.00},
-        ChannelDrResult{"FR\rŞğüöç", false, 12.20, -16.10, -1.10},
+        ChannelDrResult{"F\tL\n\x01", 12.10, -16.00, -1.00},
+        ChannelDrResult{"FR\rŞğüöç", 12.20, -16.10, -1.10},
     };
     album.tracks.push_back(track1);
     album.album.tracks.push_back(track1.dr);
@@ -233,7 +233,7 @@ TEST(DrResultsModelTest, SanitizesChannelLabelsAndFailedTrackNamesMatchingFormat
     track2.dr.metadata.trackNumber = 2;
     track2.dr.metadata.title       = "Track Two";
     track2.dr.channels             = {
-        ChannelDrResult{"F L", false, 13.00, -17.00, -2.00},
+        ChannelDrResult{"F L", 13.00, -17.00, -2.00},
     };
     album.tracks.push_back(track2);
     album.album.tracks.push_back(track2.dr);
@@ -289,8 +289,8 @@ TEST(DrResultsModelTest, VerboseFlagControlsColumnsAndExposesTypedSortRole)
     okTrack.dr.metadata.trackNumber = 1;
     okTrack.dr.metadata.title       = "Track One";
     okTrack.dr.channels             = {
-        ChannelDrResult{"FL", false, 12.50, -18.25, -1.50},
-        ChannelDrResult{"FR", false, 13.50, -18.75, -0.50},
+        ChannelDrResult{"FL", 12.50, -18.25, -1.50},
+        ChannelDrResult{"FR", 13.50, -18.75, -0.50},
     };
     album.tracks.push_back(okTrack);
 
@@ -331,7 +331,7 @@ TEST(DrResultsSortFilterProxyModelTest, SortsNumericallyPinsInvalidAtBottomAndRe
     row0.dr.trackDrInt     = 12;
     row0.dr.metadata.title = "zulu";
     row0.dr.channels       = {
-        ChannelDrResult{"FL", false, 12.50, -20.16, -1.92},
+        ChannelDrResult{"FL", 12.50, -20.16, -1.92},
     };
     albumA.tracks.push_back(row0);
 
@@ -349,8 +349,8 @@ TEST(DrResultsSortFilterProxyModelTest, SortsNumericallyPinsInvalidAtBottomAndRe
     row2.dr.trackDrInt     = 9;
     row2.dr.metadata.title = "Alpha";
     row2.dr.channels       = {
-        ChannelDrResult{"FL", false, 9.20, -10.57, -0.50},
-        ChannelDrResult{"FC", false, 8.80, -18.00, -2.00},
+        ChannelDrResult{"FL", 9.20, -10.57, -0.50},
+        ChannelDrResult{"FC", 8.80, -18.00, -2.00},
     };
     albumA.tracks.push_back(row2);
 
@@ -363,10 +363,8 @@ TEST(DrResultsSortFilterProxyModelTest, SortsNumericallyPinsInvalidAtBottomAndRe
     row3.dr.trackDrInt     = 12;
     row3.dr.metadata.title = "mike";
     row3.dr.channels       = {
-        ChannelDrResult{"FL", false, 0.00, -std::numeric_limits<double>::infinity(),
-                        -std::numeric_limits<double>::infinity()},
-        ChannelDrResult{"FC", false, 0.00, -std::numeric_limits<double>::infinity(),
-                        -std::numeric_limits<double>::infinity()},
+        ChannelDrResult{"FL", 0.00, -std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()},
+        ChannelDrResult{"FC", 0.00, -std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()},
     };
     albumB.tracks.push_back(row3);
 
@@ -443,7 +441,7 @@ TEST(DrResultsModelTest, FormatsRowsAsTsvForSelectionAndFullSortedTableInVerbose
     t1.dr.metadata.trackNumber = 1;
     t1.dr.metadata.title       = "Loud Track";
     t1.dr.channels             = {
-        ChannelDrResult{"FL", false, 13.00, -18.00, -1.00},
+        ChannelDrResult{"FL", 13.00, -18.00, -1.00},
     };
     album.tracks.push_back(t1);
 
@@ -460,7 +458,7 @@ TEST(DrResultsModelTest, FormatsRowsAsTsvForSelectionAndFullSortedTableInVerbose
     t2.dr.metadata.trackNumber = 2;
     t2.dr.metadata.title       = "Dynamic Track";
     t2.dr.channels             = {
-        ChannelDrResult{"FL", false, 9.00, -12.50, -0.50},
+        ChannelDrResult{"FL", 9.00, -12.50, -0.50},
     };
     album.tracks.push_back(t2);
 

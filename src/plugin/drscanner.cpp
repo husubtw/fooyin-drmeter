@@ -132,11 +132,6 @@ std::string channelPositionLabel(AudioFormat::ChannelPosition pos, size_t index)
     }
     // clang-format on
 }
-
-bool isLfePosition(AudioFormat::ChannelPosition pos)
-{
-    return pos == AudioFormat::ChannelPosition::LFE || pos == AudioFormat::ChannelPosition::LFE2;
-}
 } // namespace
 
 TrackMetadata buildTrackMetadata(const Track& track, const AudioFormat& decodedFormat)
@@ -197,7 +192,6 @@ std::vector<ChannelInfo> channelLayoutFromAudioFormat(const AudioFormat& format)
     for(size_t i = 0; i < positions.size(); ++i) {
         layout.push_back(ChannelInfo{
             .label = channelPositionLabel(positions[i], i),
-            .isLfe = isLfePosition(positions[i]),
         });
     }
     return layout;

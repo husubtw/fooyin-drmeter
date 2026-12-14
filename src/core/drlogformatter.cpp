@@ -21,14 +21,15 @@ void appendUnique(std::vector<T>& values, const T& value)
     }
 }
 
-std::string joinStrings(const std::vector<std::string>& items, std::string_view separator)
+template <typename T>
+std::string joinFormatted(const std::vector<T>& items, std::string_view separator)
 {
     std::string out;
     for(size_t i = 0; i < items.size(); ++i) {
         if(i > 0U) {
             out += separator;
         }
-        out += items[i];
+        out += std::format("{}", items[i]);
     }
     return out;
 }
@@ -92,9 +93,27 @@ std::string DrLogFormatter::sanitizeText(std::string_view input)
 
 std::string DrLogFormatter::formatDuration(uint64_t totalFrames, uint32_t sampleRate)
 {
-    const int64_t totalSeconds = roundDurationSeconds(totalFrames, sampleRate);
-    const int64_t minutes      = totalSeconds / 60;
-    const int64_t seconds      = totalSeconds % 60;
+    constexpr int64_t SecondsPerMinute = 60;
+    constexpr int64_t SecondsPerHour   = 60 * SecondsPerMinute;
+    constexpr int64_t SecondsPerDay    = 24 * SecondsPerHour;
+    constexpr int64_t SecondsPerWeek   = 7 * SecondsPerDay;
+
+    const int64_t totalSeconds = std::max<int64_t>(0, roundDurationSeconds(totalFrames, sampleRate));
+    const int64_t weeks        = totalSeconds / SecondsPerWeek;
+    const int64_t days         = (totalSeconds % SecondsPerWeek) / SecondsPerDay;
+    const int64_t hours        = (totalSeconds % SecondsPerDay) / SecondsPerHour;
+    const int64_t minutes      = (totalSeconds % SecondsPerHour) / SecondsPerMinute;
+    const int64_t seconds      = totalSeconds % SecondsPerMinute;
+
+    if(weeks > 0) {
+        return std::format("{}wk {}d {}:{:02d}:{:02d}", weeks, days, hours, minutes, seconds);
+    }
+    if(days > 0) {
+        return std::format("{}d {}:{:02d}:{:02d}", days, hours, minutes, seconds);
+    }
+    if(hours > 0) {
+        return std::format("{}:{:02d}:{:02d}", hours, minutes, seconds);
+    }
     return std::format("{}:{:02d}", minutes, seconds);
 }
 
@@ -135,9 +154,9 @@ std::string DrLogFormatter::formatAlbumLog(const AlbumDrResult& album, const Log
     out += DashSeparator;
     out += '\n';
 
-    std::vector<std::string> sampleRates;
-    std::vector<std::string> channelCounts;
-    std::vector<std::string> bitDepths;
+    std::vector<uint32_t> sampleRates;
+    std::vector<uint32_t> channelCounts;
+    std::vector<int> bitDepths;
     std::vector<std::string> codecs;
     int64_t bitrateSum   = 0;
     int64_t bitrateCount = 0;
@@ -149,16 +168,16 @@ std::string DrLogFormatter::formatAlbumLog(const AlbumDrResult& album, const Log
         const std::string durCol   = formatDuration(track.totalFrames, track.metadata.sampleRate);
         const std::string trackCol = formatTrackLabel(track.metadata);
 
-        out += std::format("{:<5}{:>10} dBFS{:>9} dBFS{:>10} {}\n", drCol, peakCol, rmsCol, durCol, trackCol);
+        out += std::format("{:<5}{:>10} dBFS{:>9} dBFS {:>9} {}\n", drCol, peakCol, rmsCol, durCol, trackCol);
 
         if(track.metadata.sampleRate > 0U) {
-            appendUnique(sampleRates, std::format("{} Hz", track.metadata.sampleRate));
+            appendUnique(sampleRates, track.metadata.sampleRate);
         }
         if(track.metadata.channels > 0U) {
-            appendUnique(channelCounts, std::format("{}", track.metadata.channels));
+            appendUnique(channelCounts, track.metadata.channels);
         }
         if(track.metadata.bitsPerSample > 0) {
-            appendUnique(bitDepths, std::format("{}", track.metadata.bitsPerSample));
+            appendUnique(bitDepths, track.metadata.bitsPerSample);
         }
         if(track.metadata.bitrateKbps > 0) {
             bitrateSum += track.metadata.bitrateKbps;
@@ -172,6 +191,10 @@ std::string DrLogFormatter::formatAlbumLog(const AlbumDrResult& album, const Log
         }
     }
 
+    std::ranges::sort(sampleRates);
+    std::ranges::sort(channelCounts);
+    std::ranges::sort(bitDepths);
+
     out += DashSeparator;
     out += "\n\n";
 
@@ -179,13 +202,13 @@ std::string DrLogFormatter::formatAlbumLog(const AlbumDrResult& album, const Log
     out += std::format("{:<19}DR{}\n\n", "Official DR value:", album.officialDr);
 
     if(!sampleRates.empty()) {
-        out += std::format("{:<19}{}\n", "Samplerate:", joinStrings(sampleRates, ", "));
+        out += std::format("{:<19}{} Hz\n", "Samplerate:", joinFormatted(sampleRates, ", "));
     }
     if(!channelCounts.empty()) {
-        out += std::format("{:<19}{}\n", "Channels:", joinStrings(channelCounts, ", "));
+        out += std::format("{:<19}{}\n", "Channels:", joinFormatted(channelCounts, ", "));
     }
     if(!bitDepths.empty()) {
-        out += std::format("{:<19}{}\n", "Bits per sample:", joinStrings(bitDepths, ", "));
+        out += std::format("{:<19}{}\n", "Bits per sample:", joinFormatted(bitDepths, ", "));
     }
     if(bitrateCount > 0) {
         const auto avgBitrate
@@ -193,7 +216,7 @@ std::string DrLogFormatter::formatAlbumLog(const AlbumDrResult& album, const Log
         out += std::format("{:<19}{} kbps\n", "Bitrate:", avgBitrate);
     }
     if(!codecs.empty()) {
-        out += std::format("{:<19}{}\n", "Codec:", joinStrings(codecs, ", "));
+        out += std::format("{:<19}{}\n", "Codec:", joinFormatted(codecs, ", "));
     }
 
     out += EqualsSeparator;

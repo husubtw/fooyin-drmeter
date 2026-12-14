@@ -187,24 +187,24 @@ TEST(DrLogFormatterTest, FormatsTrackLabelsMixedMetadataAndMultiAlbumConcatenati
     t1.trackDrInt  = 10;
     t1.peakDb      = -1.00;
     t1.rmsDb       = -12.50;
-    t1.totalFrames = 180ULL * 44100ULL;
-    t1.metadata    = {1, "First", "FLAC", 44100, 2, 16, 700};
+    t1.totalFrames = 240ULL * 96000ULL;
+    t1.metadata    = {1, "First", "ALAC", 96000, 6, 24, 1501};
 
     TrackDrResult t2;
     t2.trackDrInt  = 12;
     t2.peakDb      = -2.50;
     t2.rmsDb       = -16.25;
-    t2.totalFrames = 240ULL * 96000ULL;
-    t2.metadata    = {2, "Second", "ALAC", 96000, 2, 24, 1501};
+    t2.totalFrames = 180ULL * 44100ULL;
+    t2.metadata    = {2, "Second", "FLAC", 44100, 2, 16, 700};
 
     mixed.tracks = {t1, t2};
 
     const std::string singleLog = DrLogFormatter::formatAlbumLog(mixed, {.logDate = "2026-11-25 12:00:00"});
-    EXPECT_NE(singleLog.find("Samplerate:        44100 Hz, 96000 Hz\n"), std::string::npos);
-    EXPECT_NE(singleLog.find("Channels:          2\n"), std::string::npos);
+    EXPECT_NE(singleLog.find("Samplerate:        44100, 96000 Hz\n"), std::string::npos);
+    EXPECT_NE(singleLog.find("Channels:          2, 6\n"), std::string::npos);
     EXPECT_NE(singleLog.find("Bits per sample:   16, 24\n"), std::string::npos);
     EXPECT_NE(singleLog.find("Bitrate:           1101 kbps\n"), std::string::npos);
-    EXPECT_NE(singleLog.find("Codec:             FLAC, ALAC\n"), std::string::npos);
+    EXPECT_NE(singleLog.find("Codec:             ALAC, FLAC\n"), std::string::npos);
 
     const std::vector<AlbumDrResult> twoAlbums{mixed, makeExampleAlbum()};
     const std::string multiLog = DrLogFormatter::formatMultiAlbumLog(twoAlbums, {.logDate = "2026-11-25 12:00:00"});
@@ -231,8 +231,8 @@ TEST(DrLogFormatterTest, FormatsResultsTableWithPlainIntegerDrAndLocaleIndepende
     t.metadata.title       = "Track Two";
     t.metadata.sampleRate  = 44100;
     t.channels             = {
-        ChannelDrResult{"FL", false, 12.92, -20.16, -1.92},
-        ChannelDrResult{"FR", false, 13.89, -19.93, -0.001},
+        ChannelDrResult{"FL", 12.92, -20.16, -1.92},
+        ChannelDrResult{"FR", 13.89, -19.93, -0.001},
     };
     album.tracks.push_back(t);
 
@@ -287,8 +287,8 @@ TEST(DrLogFormatterTest, SanitizesControlCharsAndPreservesUtf8Metadata)
     t.metadata.bitsPerSample = 16;
     t.metadata.bitrateKbps   = 800;
     t.channels               = {
-        ChannelDrResult{"F\tL\n\x01", false, 12.00, -14.00, -1.00},
-        ChannelDrResult{"FR\rŞğüöç", false, 12.00, -14.00, -1.00},
+        ChannelDrResult{"F\tL\n\x01", 12.00, -14.00, -1.00},
+        ChannelDrResult{"FR\rŞğüöç", 12.00, -14.00, -1.00},
     };
     album.tracks.push_back(t);
 
@@ -344,6 +344,60 @@ TEST(DrLogFormatterTest, ControlOnlyMetadataFallsBackCleanly)
     album.album                    = "  \tValid Album\n";
     const std::string albumOnlyLog = DrLogFormatter::formatAlbumLog(album, {.logDate = "2026-11-26 12:00:00"});
     EXPECT_NE(albumOnlyLog.find("Analyzed: Valid Album\n"), std::string::npos);
+}
+
+TEST(DrLogFormatterTest, FormatsDurationsAcrossHalfSecondAndHourDayWeekCarries)
+{
+    // Exact foo_dr_meter v1.0.8 duration-leaf boundary vectors (llround + m:ss / h:mm:ss / Dd h:mm:ss / Wwk Dd h:mm:ss)
+    EXPECT_EQ(DrLogFormatter::formatDuration(22049ULL, 44100U), "0:00");
+    EXPECT_EQ(DrLogFormatter::formatDuration(22050ULL, 44100U), "0:01");
+    EXPECT_EQ(DrLogFormatter::formatDuration(23999ULL, 48000U), "0:00");
+    EXPECT_EQ(DrLogFormatter::formatDuration(24000ULL, 48000U), "0:01");
+
+    // Minute carry (59.5s -> 1:00)
+    EXPECT_EQ(DrLogFormatter::formatDuration(59499ULL, 1000U), "0:59");
+    EXPECT_EQ(DrLogFormatter::formatDuration(59500ULL, 1000U), "1:00");
+
+    // Hour carry (3599.5s -> 1:00:00)
+    EXPECT_EQ(DrLogFormatter::formatDuration(3599499ULL, 1000U), "59:59");
+    EXPECT_EQ(DrLogFormatter::formatDuration(3599500ULL, 1000U), "1:00:00");
+    EXPECT_EQ(DrLogFormatter::formatDuration((1ULL * 3600ULL + 14ULL * 60ULL + 12ULL) * 44100ULL, 44100U), "1:14:12");
+
+    // Day carry (86399.5s -> 1d 0:00:00)
+    EXPECT_EQ(DrLogFormatter::formatDuration(86399499ULL, 1000U), "23:59:59");
+    EXPECT_EQ(DrLogFormatter::formatDuration(86399500ULL, 1000U), "1d 0:00:00");
+
+    // Week carry (604799.5s -> 1wk 0d 0:00:00)
+    EXPECT_EQ(DrLogFormatter::formatDuration(604799499ULL, 1000U), "6d 23:59:59");
+    EXPECT_EQ(DrLogFormatter::formatDuration(604799500ULL, 1000U), "1wk 0d 0:00:00");
+
+    // Verify 80-column table row alignment for >= 1 hour and >= 1 day tracks
+    AlbumDrResult longAlbum;
+    longAlbum.albumArtist = "Live Artist";
+    longAlbum.album       = "Long Set";
+    longAlbum.officialDr  = 12;
+
+    TrackDrResult hrTrack;
+    hrTrack.trackDrInt             = 12;
+    hrTrack.peakDb                 = -1.25;
+    hrTrack.rmsDb                  = -15.50;
+    hrTrack.totalFrames            = (1ULL * 3600ULL + 14ULL * 60ULL + 12ULL) * 44100ULL;
+    hrTrack.metadata.trackNumber   = 1;
+    hrTrack.metadata.title         = "Concert Set";
+    hrTrack.metadata.sampleRate    = 44100;
+    hrTrack.metadata.channels      = 2;
+    hrTrack.metadata.bitsPerSample = 16;
+    hrTrack.metadata.codec         = "FLAC";
+
+    TrackDrResult dayTrack        = hrTrack;
+    dayTrack.totalFrames          = 86400ULL * 44100ULL;
+    dayTrack.metadata.trackNumber = 2;
+    dayTrack.metadata.title       = "24h Stream";
+    longAlbum.tracks              = {hrTrack, dayTrack};
+
+    const std::string log = DrLogFormatter::formatAlbumLog(longAlbum, {.logDate = "2026-12-14 21:00:00"});
+    EXPECT_NE(log.find("DR12      -1.25 dBFS   -15.50 dBFS   1:14:12 01-Concert Set\n"), std::string::npos);
+    EXPECT_NE(log.find("DR12      -1.25 dBFS   -15.50 dBFS 1d 0:00:00 02-24h Stream\n"), std::string::npos);
 }
 } // namespace
 } // namespace Fooyin::DrMeter

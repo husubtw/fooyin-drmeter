@@ -10,13 +10,13 @@ Offline Dynamic Range (`TT DR14`) scanner plugin for Fooyin `0.16.0`, matching t
 
 ## 2. Architecture
 
-### 2.1. `drmeter_core` (Static Library — Pure C++23)
+### 2.1. `drmeter_core` (Static Library, Pure C++23)
 No `Fooyin::*`, Qt, or codec library dependencies.
 - `DrAnalyzer`: Streaming per-channel DR14, AES17 RMS ($\sqrt{2}$ / `+3.0103 dB` factor), and sample peak calculator (`process(std::span<const double> interleaved, size_t frameCount)` + `finish()`).
-- Result structs (`drtypes.h`): Per-channel metrics (`drDb`, `rmsDb`, `peakDb`, `channelLabel`, `isLfe`), track result (`trackDrInt`, `trackDrFloat`, `peakDb`, `rmsDb`, `totalFrames`, `durationSec`, format metadata), and album result (`officialDr`, track list).
+- Result structs (`drtypes.h`): Per-channel metrics (`drDb`, `rmsDb`, `peakDb`, `channelLabel`), track result (`trackDrInt`, `trackDrFloat`, `peakDb`, `rmsDb`, `totalFrames`, `durationSec`, format metadata), and album result (`officialDr`, track list).
 - `DrLogFormatter`: Generates `foo_dr.txt` logs, core TSV tables (`formatResultsTable()`), and UTF-8-safe text sanitization (`sanitizeText()`).
 
-### 2.2. `drmeter_plugin_logic` (Static Library — Non-GUI Plugin Logic)
+### 2.2. `drmeter_plugin_logic` (Static Library, Non-GUI Plugin Logic)
 Links `drmeter_core`, `Fooyin::Core`, and `Fooyin::Utils`.
 - `DrScanner` / `DrWorker`: `QThread` + `QtConcurrent::map` + `std::stop_token`, decoding via `AudioLoader::loadDecoderForTrack(track, options)` and `Audio::convert(buffer, f64Format)`. Uses `AudioDecoder::NoLooping | AudioDecoder::NoInfiniteLooping` for bounded or offset segments (e.g., CUE subsongs) and `AudioDecoder::NoSeeking | AudioDecoder::NoInfiniteLooping` for standard full-file tracks.
 - `DrAlbumGrouper`: Groups tracks using Fooyin's `ScriptParser` with default pattern `%album artist% | %date% | %album% | %discnumber%`.
@@ -25,7 +25,7 @@ Links `drmeter_core`, `Fooyin::Core`, and `Fooyin::Utils`.
 - `DrTagWriter`: Extra-tag writer for `DYNAMIC RANGE` and `ALBUM DYNAMIC RANGE`.
 - `DrSettings`: Reads and writes plugin settings through `SettingsManager::fileValue()` / `fileSet()` and registers them in `GuiPluginContext::advancedSettingsRegistry` under `Tools / DR Meter`.
 
-### 2.3. `fyplugin_drmeter` (Fooyin Plugin Module — `create_fooyin_plugin`)
+### 2.3. `fyplugin_drmeter` (Fooyin Plugin Module, `create_fooyin_plugin`)
 Links `drmeter_plugin_logic`, `Fooyin::Core`, `Fooyin::Gui`, and `Fooyin::Utils`; implements `CorePlugin` + `GuiPlugin`.
 - `DrMeterPlugin`: Context menu registration (`TrackSelectionController` / `ActionManager`) and scan/dialog lifecycle management.
 - `DrProgressDialog`: Non-modal scan progress and cancellation dialog.
@@ -36,20 +36,19 @@ Links `drmeter_plugin_logic`, `Fooyin::Core`, `Fooyin::Gui`, and `Fooyin::Utils`
 ## 3. DSP & Math Specification (`TT DR14` / `foo_dr_meter v1.0.8`)
 
 ### 3.1. Blocking & RMS Definitions (`foo_dr_meter v1.0.8` Aligned)
-- **Input:** Normalized interleaved `double` samples (nominal `[-1.0, +1.0]`; lossy/float sources may exceed `1.0` — never clipped to `1.0`).
+- **Input:** Normalized interleaved `double` samples (nominal `[-1.0, +1.0]`; lossy/float sources may exceed `1.0` and are never clipped to `1.0`).
 - **Block size:** Non-overlapping ~3-second blocks matching `foo_dr_meter v1.0.8` across all sample rates:
   - `blockFrames = max(1, floor(sampleRate * (132480.0 / 44100.0)))` (`3.0040816326530613` s):
     - `44100 Hz` → `132480`, `88200 Hz` → `264960`, `176400 Hz` → `529920`, `352800 Hz` → `1059840`
     - `48000 Hz` → `144195`, `96000 Hz` → `288391`
 - **Trailing partial block:**
-  - When the track has at least one full block (`fullBlocks >= 1`) and remaining samples (`rem > 0`), the trailing partial block is included as the final block $B - 1$, zero-padded to `blockFrames` for block RMS (actual peak for block peak).
-  - When the track is shorter than one block (`fullBlocks == 0`, `rem > 0`), the single partial block is normalized by its actual frame count `N`.
+  - When remaining frames exist at EOF (`m_currentBlockFrames > 0`), include the trailing partial block as final block $B - 1$ and normalize it by its actual frame count $N_{B-1} = \text{m\_currentBlockFrames}$ (never zero-padded to `blockFrames`), matching `foo_dr_meter v1.0.8`.
+  - When the track ends on an exact multiple of `blockFrames` (`m_currentBlockFrames == 0`), do not append a zero block.
 - **Whole-Track Peak & RMS (for table and `foo_dr.txt`):**
-  - Computed across all samples of the track (including any trailing partial block).
+  - Computed across all $B$ submitted blocks (including any non-empty trailing partial block).
   - Per-channel sample peak: $P_c = \max_i \vert{}x_{c,i}\vert{}$, $\text{Peak}_c = 20 \log_{10}(P_c)\text{ dBFS}$.
-  - Per-channel AES17 RMS (with $\sqrt{2}$ / `+3.0103 dB` factor, matching `foo_dr_meter v1.0.8` block-mean RMS):
-    - When `fullBlocks >= 1`: $R_c = \sqrt{\frac{2}{B \cdot L} \sum_i x_{c,i}^2}$, $\text{RMS}_c = 20 \log_{10}(R_c)\text{ dBFS}$ (where $B$ is total block count including any trailing partial block and $L = \text{blockFrames}$).
-    - When `fullBlocks == 0`: $R_c = \sqrt{\frac{2}{N} \sum_i x_{c,i}^2}$.
+  - Per-channel AES17 RMS (with $\sqrt{2}$ / `+3.0103 dB` factor, matching `foo_dr_meter v1.0.8` equal-weighted window mean):
+    - $R_c = \sqrt{\frac{1}{B} \sum_{b=0}^{B-1} r_{c,b}^2}$, $\text{RMS}_c = 20 \log_{10}(R_c)\text{ dBFS}$, where $r_{c,b}^2 = \frac{2}{N_b} \sum_{i \in b} x_{c,i}^2$.
   - Track peak: $\max_c \text{Peak}_c$.
   - Track RMS (power average across channels): $10 \log_{10}\!\left(\frac{1}{C} \sum_{c=1}^{C} R_c^2\right)\text{ dBFS}$.
 - **Per-Channel DR (3-second blocks):**
@@ -57,34 +56,33 @@ Links `drmeter_plugin_logic`, `Fooyin::Core`, `Fooyin::Gui`, and `Fooyin::Utils`
     - Block peak: $p_{c,b} = \max_{i \in b} \vert{}x_{c,i}\vert{}$.
     - Block AES17 RMS (with $\sqrt{2}$ / `+3.0103 dB` factor):
       $$r_{c,b} = \sqrt{\frac{2}{N_b} \sum_{i \in b} x_{c,i}^2}$$
-      where $N_b = L$ for full blocks and zero-padded trailing blocks (`fullBlocks >= 1`), or $N_b = N$ for tracks shorter than one block.
-  - Sort block RMS values $r_{c,b}$ descending per channel using exact floating-point sorting (no 10,000-bin `[0, 1]` histogram clipping); take top 20%:
-    - $k = \max(1, \lfloor 0.20 \cdot B \rfloor)$.
-    - $\text{RMS}_{\text{top20}, c} = \sqrt{\frac{1}{k} \sum_{j=1}^{k} r_{c,(j)}^2}$.
-  - Second highest block peak: sort block peaks descending and pick $p_{c,(2)}$ (fallback to $p_{c,(1)}$ if $B < 2$).
+      where $N_b$ is the actual frame count of block $b$ (`blockFrames` for full blocks, `m_currentBlockFrames` for a trailing partial block).
+  - Sort block RMS values $r_{c,b}$ descending per channel using exact `double` floating-point sorting (an intentional precision improvement over `foo_dr_meter`'s 10,001-bin `[-100, 0] dB` clamping histogram and `binary32` narrowing). Take top 20% target $k = \max(1, \lfloor 0.20 \cdot B \rfloor)$ where $B$ includes silent blocks, average only non-zero RMS blocks up to $k$ ($k' = \min(k, \text{nonZeroBlocks})$):
+    - $\text{RMS}_{\text{top20}, c} = \sqrt{\frac{1}{k'} \sum_{j=1}^{k'} r_{c,(j)}^2}$ (or `0.0` if $k' = 0$).
+  - Second-highest block peak: sort block peaks descending in `double` precision (no centi-dB arrival-order tie-breaking) and pick $p_{c,(2)}$ when $B \ge 2$ and $p_{c,(2)} > 0$, otherwise fall back to $p_{c,(1)}$.
   - Channel DR:
     $$\text{DR}_c = 20 \log_{10}\!\left(\frac{p_{c,(2)}}{\text{RMS}_{\text{top20}, c}}\right)$$
     (If $\text{DR}_c < 0$, recompute using $p_{c,(1)}$; clamp final result to $\ge 0.0$.)
 - **Track DR & Album DR:**
-  - For multichannel tracks, exclude `AudioFormat::ChannelPosition::LFE` and `AudioFormat::ChannelPosition::LFE2` from DR averaging when non-LFE channels exist.
-  - Track DR (float): arithmetic mean of active channels' $\text{DR}_c$.
+  - All channels participate equally in the unweighted arithmetic mean for Track DR (including `LFE`, `LFE2`, and silent channels), matching `foo_dr_meter v1.0.8` default mode.
+  - Track DR (float): arithmetic mean of all channels' $\text{DR}_c$ in `double` precision.
   - Track DR (int): `static_cast<int>(std::lround(trackDrFloat))`.
-  - Official Album DR: `static_cast<int>(std::lround(mean(trackDrFloat)))` — arithmetic mean of the unrounded `trackDrFloat` values across tracks in the album group, then rounded to the nearest integer (matching `foo_dr_meter v1.0.8`).
+  - Official Album DR: `static_cast<int>(std::lround(mean(trackDrFloat)))`, taking the arithmetic mean of unrounded `trackDrFloat` values across valid tracks in the album group and rounding to the nearest integer (matching `foo_dr_meter v1.0.8`).
 
 ### 3.2. Edge Cases
 - **Tracks shorter than 3 seconds ($B = 1$, 0 full blocks):** Evaluate the single partial block normalized by actual frame count $N$ ($p_{(1)}$ and single-block AES17 RMS); never emit `NaN`.
 - **Zero-frame decodes (`analyzer.totalFrames() == 0`):** Marked failed (`"No audio frames decoded"`) and excluded from Official Album DR, logs, and tag writes so empty/broken EOF streams cannot drag down album averages.
 - **Silent track or silent channel:** Guard against $\log_{10}(0)$; yield `DR = 0.0` and Peak/RMS `-inf`, never `NaN`. Non-finite dB values format distinctly as `+inf`, `-inf`, or `nan`.
 - **Non-finite samples:** `NaN`, `±Inf`, and finite samples whose square overflows `double` (`!std::isfinite(sample * sample)`) are skipped during accumulation in `DrAnalyzer::process()` while preserving frame counts and block boundaries, preventing `NaN` propagation and strict-weak-ordering UB in `std::ranges::sort`.
-- **Duration rounding:** Format `M:SS` using `std::llround(totalFrames / static_cast<double>(sampleRate))`.
-- **Negative zero:** Values with `-0.005 < v <= 0.0` format as `0.00 dBFS`, never `-0.00 dBFS`.
+- **Duration rounding & formatting:** Round seconds with `std::llround(totalFrames / static_cast<double>(sampleRate))` and format as `m:ss` (`< 1 h`), `h:mm:ss` (`< 1 d`), `Dd h:mm:ss` (`< 1 wk`), or `Wwk Dd h:mm:ss` (`>= 1 wk`), matching `foo_dr_meter v1.0.8`.
+- **Negative zero:** Values with `-0.005 < v <= 0.0` format as `0.00 dBFS`, never `-0.00 dBFS`. Positive dBFS values format without a leading `+` (for example, `3.01 dBFS`).
 - **Reference Signal Expectations (AES17 RMS convention matching `foo_dr_meter v1.0.8`):**
   - Full-scale 0 dBFS sine wave (1 kHz, 12 s, stereo): `Peak = 0.00 dBFS`, `RMS = 0.00 dBFS`, `DR = 0`.
-  - Full-scale 0 dBFS square wave: `Peak = 0.00 dBFS`, `RMS = +3.01 dBFS`, `DR = 0`.
+  - Full-scale 0 dBFS square wave: `Peak = 0.00 dBFS`, `RMS = 3.01 dBFS`, `DR = 0`.
   - Known crest-factor pulse signal: matches expected DR within ±0.01 dB.
 
 ### 3.3. Reference Parity Criteria (`foo_dr_meter v1.0.8`)
-- **Standard lossless PCM (e.g., 44.1 kHz / 16-bit stereo FLAC):** Exact integer Track DR and Official Album DR; track and per-channel Peak/RMS within ±0.01 dB; per-channel DR within ±0.01–0.025 dB (exact floating-point top-20% sorting avoids `foo_dr_meter`'s 10,000-bin `[0, 1]` RMS histogram clipping on `> 0 dBFS` float signals).
+- **Standard lossless PCM (e.g., 44.1 kHz / 16-bit stereo FLAC):** Exact integer Track DR and Official Album DR; track and per-channel Peak/RMS within ±0.01 dB; per-channel DR within ±0.01–0.025 dB. Exact `double` top-20% sorting and peak comparison intentionally avoid `foo_dr_meter`'s 10,001-bin `[-100, 0] dB` RMS histogram clipping, centi-dB peak tie-breaking, and `binary32` narrowing.
 - **Single-file image + CUE sheet (multi-subsong):** Sample-exact CUE subsong slicing via `_CUE_INDEX01_SECTOR` / `_CUE_END_SECTOR` (75 CD sectors/sec) with fallback to `seek(offset)` + `duration`; full-scale peaks formatted as `0.00 dBFS` (never `-0.00 dBFS`); all CUE subsongs skipped during tag writes.
 - **DSF / DSD64 tracks:** Decoded through Fooyin's `AudioLoader` (`SampleFormat::F64` conversion); Track and Official DR consistent within ±1 DR of `foo_dr_meter` (absolute dBFS levels may differ due to DSD→PCM filter/gain differences); ID3v2 tag writing supported via TagLib 2+.
 
@@ -146,7 +144,7 @@ Codec:             FLAC
 ```
 - **Track label format:** Zero-padded 2-digit track number + hyphen + title (`01-Track One`); fall back to `<Title>` alone if track number is missing/zero.
 - **Bit-depth reporting (`buildTrackMetadata()`):** Lossy tracks (`track.encoding()` equal to `"Lossy"`, case-insensitive) and unprobed floating-point streams (`SampleFormat::F32`, `SampleFormat::F64`, or `SampleFormat::Unknown` with `track.bitDepth() <= 0`) set `bitsPerSample = 0`, so `foo_dr.txt` omits the `Bits per sample:` line. Non-lossy tracks use `track.bitDepth()` when `> 0`; fallback to `decodedFormat.bitdepth()` applies only to integer PCM formats (`U8`, `S16`, `S24In32`, `S32`).
-- If an album contains mixed sample rates, bit depths, or codecs, list all unique values comma-separated; report average bitrate in kbps.
+- If an album contains mixed sample rates, channel counts, bit depths, or codecs, sort unique numeric sets (`Samplerate`, `Channels`, `Bits per sample`) in ascending order, append ` Hz` once at the end of `Samplerate:` (for example, `44100, 96000 Hz`), list unique codecs comma-separated, and report average bitrate in kbps.
 - **Metadata sanitization:** Metadata strings (`albumArtist`, `album`, `title`, `codec`, `channelLabel`) written to `foo_dr.txt` and `Copy Results` sanitize ASCII control characters via `DrLogFormatter::sanitizeText()` (`\r`, `\n`, `\t` → single space; other bytes `< 0x20` and `0x7F` stripped via `unsigned char` comparison so UTF-8 bytes `>= 0x80` are preserved untouched) and trim resulting leading/trailing ASCII spaces.
 - For multi-album logs written to the same file/clipboard, concatenate album blocks separated by a blank line after `================================================================================`.
 

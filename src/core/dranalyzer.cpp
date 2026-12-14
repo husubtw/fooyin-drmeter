@@ -64,15 +64,15 @@ std::vector<ChannelInfo> DrAnalyzer::defaultChannelLayout(uint32_t channels)
     layout.reserve(channels);
 
     if(channels == 1U) {
-        layout.push_back(ChannelInfo{"C", false});
+        layout.push_back(ChannelInfo{"FC"});
     }
     else if(channels == 2U) {
-        layout.push_back(ChannelInfo{"FL", false});
-        layout.push_back(ChannelInfo{"FR", false});
+        layout.push_back(ChannelInfo{"FL"});
+        layout.push_back(ChannelInfo{"FR"});
     }
     else {
         for(uint32_t ch = 0; ch < channels; ++ch) {
-            layout.push_back(ChannelInfo{std::format("Ch{}", ch + 1U), false});
+            layout.push_back(ChannelInfo{std::format("Ch{}", ch + 1U)});
         }
     }
 
@@ -82,7 +82,7 @@ std::vector<ChannelInfo> DrAnalyzer::defaultChannelLayout(uint32_t channels)
 void DrAnalyzer::initChannelBuffers()
 {
     const auto chCount = static_cast<size_t>(m_channels);
-    m_totalSumSq.assign(chCount, 0.0);
+    m_sumWindowRmsSq.assign(chCount, 0.0);
     m_totalPeak.assign(chCount, 0.0);
     m_blockSumSq.assign(chCount, 0.0);
     m_blockPeak.assign(chCount, 0.0);
@@ -96,7 +96,9 @@ void DrAnalyzer::finalizeFullBlock()
     const auto chCount        = static_cast<size_t>(m_channels);
 
     for(size_t ch = 0; ch < chCount; ++ch) {
-        m_blockRmsValues[ch].push_back(std::sqrt(m_blockSumSq[ch] * invBlockFrames));
+        const double blockRmsSq = m_blockSumSq[ch] * invBlockFrames;
+        m_sumWindowRmsSq[ch] += blockRmsSq;
+        m_blockRmsValues[ch].push_back(std::sqrt(blockRmsSq));
         m_blockPeakValues[ch].push_back(m_blockPeak[ch]);
         m_blockSumSq[ch] = 0.0;
         m_blockPeak[ch]  = 0.0;
@@ -131,7 +133,6 @@ void DrAnalyzer::process(std::span<const double> interleaved, size_t frameCount)
                 }
                 const double absVal = std::abs(sample);
 
-                m_totalSumSq[ch] += sqVal;
                 if(absVal > m_totalPeak[ch]) {
                     m_totalPeak[ch] = absVal;
                 }
@@ -167,35 +168,20 @@ TrackDrResult DrAnalyzer::finish() const
 
     for(size_t ch = 0; ch < chCount; ++ch) {
         result.channels[ch].channelLabel = m_channelLayout[ch].label;
-        result.channels[ch].isLfe        = m_channelLayout[ch].isLfe;
     }
 
     if(chCount == 0 || m_totalFrames == 0 || m_blockFrames == 0) {
         return result;
     }
 
-    const size_t fullBlocks      = m_blockRmsValues[0].size();
-    const bool hasPartialBlock   = m_currentBlockFrames > 0;
-    const size_t totalBlocks     = fullBlocks + (hasPartialBlock ? 1U : 0U);
-    const double totalRmsDivisor = (fullBlocks > 0)
-                                     ? (static_cast<double>(totalBlocks) * static_cast<double>(m_blockFrames))
-                                     : static_cast<double>(m_totalFrames);
-    const double partialDivisor
-        = (fullBlocks > 0) ? static_cast<double>(m_blockFrames) : static_cast<double>(m_currentBlockFrames);
+    const size_t fullBlocks    = m_blockRmsValues[0].size();
+    const bool hasPartialBlock = m_currentBlockFrames > 0;
+    const size_t totalBlocks   = fullBlocks + (hasPartialBlock ? 1U : 0U);
     const size_t topK = std::max<size_t>(1U, static_cast<size_t>(std::floor(0.20 * static_cast<double>(totalBlocks))));
 
     double maxChannelPeakLinear = 0.0;
     double sumChannelRmsSq      = 0.0;
-    double activeDrSum          = 0.0;
-    size_t activeDrCount        = 0;
-
-    bool hasNonLfe = false;
-    for(const auto& info : m_channelLayout) {
-        if(!info.isLfe) {
-            hasNonLfe = true;
-            break;
-        }
-    }
+    double drSum                = 0.0;
 
     std::vector<double> sortedRms;
     std::vector<double> sortedPeaks;
@@ -211,7 +197,9 @@ TrackDrResult DrAnalyzer::finish() const
         }
         chResult.peakDb = linearToDb(chPeakLinear);
 
-        const double chRmsSq     = (2.0 * m_totalSumSq[ch]) / totalRmsDivisor;
+        const double partialRmsSq
+            = hasPartialBlock ? ((2.0 * m_blockSumSq[ch]) / static_cast<double>(m_currentBlockFrames)) : 0.0;
+        const double chRmsSq     = (m_sumWindowRmsSq[ch] + partialRmsSq) / static_cast<double>(totalBlocks);
         const double chRmsLinear = std::sqrt(chRmsSq);
         sumChannelRmsSq += chRmsSq;
         chResult.rmsDb = linearToDb(chRmsLinear);
@@ -220,7 +208,7 @@ TrackDrResult DrAnalyzer::finish() const
         sortedPeaks.assign(m_blockPeakValues[ch].begin(), m_blockPeakValues[ch].end());
 
         if(hasPartialBlock) {
-            sortedRms.push_back(std::sqrt((2.0 * m_blockSumSq[ch]) / partialDivisor));
+            sortedRms.push_back(std::sqrt(partialRmsSq));
             sortedPeaks.push_back(m_blockPeak[ch]);
         }
 
@@ -228,12 +216,14 @@ TrackDrResult DrAnalyzer::finish() const
         std::ranges::sort(sortedPeaks, std::greater<>{});
 
         double topRmsSqSum = 0.0;
-        for(size_t i = 0; i < topK; ++i) {
+        size_t topRmsCount = 0;
+        for(size_t i = 0; i < topK && sortedRms[i] > 0.0; ++i) {
             topRmsSqSum += sortedRms[i] * sortedRms[i];
+            ++topRmsCount;
         }
-        const double top20Rms = std::sqrt(topRmsSqSum / static_cast<double>(topK));
+        const double top20Rms = (topRmsCount > 0U) ? std::sqrt(topRmsSqSum / static_cast<double>(topRmsCount)) : 0.0;
 
-        const double refPeak = (totalBlocks >= 2U) ? sortedPeaks[1] : sortedPeaks[0];
+        const double refPeak = (totalBlocks >= 2U && sortedPeaks[1] > 0.0) ? sortedPeaks[1] : sortedPeaks[0];
         double chDr          = 0.0;
 
         if(top20Rms > 0.0 && refPeak > 0.0) {
@@ -247,11 +237,7 @@ TrackDrResult DrAnalyzer::finish() const
         }
 
         chResult.drDb = chDr;
-
-        if(!hasNonLfe || !chResult.isLfe) {
-            activeDrSum += chDr;
-            ++activeDrCount;
-        }
+        drSum += chDr;
     }
 
     result.peakDb = linearToDb(maxChannelPeakLinear);
@@ -259,10 +245,8 @@ TrackDrResult DrAnalyzer::finish() const
     const double meanRmsSq = sumChannelRmsSq / static_cast<double>(chCount);
     result.rmsDb = (meanRmsSq > 0.0) ? (10.0 * std::log10(meanRmsSq)) : -std::numeric_limits<double>::infinity();
 
-    if(activeDrCount > 0U) {
-        result.trackDrFloat = activeDrSum / static_cast<double>(activeDrCount);
-        result.trackDrInt   = static_cast<int>(std::lround(result.trackDrFloat));
-    }
+    result.trackDrFloat = drSum / static_cast<double>(chCount);
+    result.trackDrInt   = static_cast<int>(std::lround(result.trackDrFloat));
 
     return result;
 }
