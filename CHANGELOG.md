@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
+### Added
+- Native Windows x64 support: MSVC C++23 compiler flags (`/utf-8 /Zc:__cplusplus /W4`), `WIN32` `NOMINMAX` / `WIN32_LEAN_AND_MEAN` definitions, and prebuilt Windows x64 `.fyplugin` release bundles built against the fooyin `0.16.0` SDK / Qt `6.12` (MSVC) and verified against the fooyin `0.16.2` runtime.
+- `CMakeLists.txt`: GoogleTest `FetchContent` fallback (`v1.16.0`, `INSTALL_GTEST OFF`, `BUILD_GMOCK OFF`, `gtest_force_shared_crt ON` on MSVC) when `find_package(GTest QUIET)` finds no system package, plus `DISCOVERY_MODE PRE_TEST` on `gtest_discover_tests`.
+- `DrSettings` / `DrLogExporter`: Windows-safe `DrMeter/LogFileName` validation rejecting `<`, `>`, `"`, `|`, `?`, `*`, trailing dots or spaces, and Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`..`COM9`, `LPT1`..`LPT9`, case-insensitive, with or without extensions), and LF (`\n`) log output across platforms.
+- `DrAlbumGrouper` / `DrLogExporter`: Windows case-insensitive directory deduplication (`Q_OS_WIN`) preserving original cleaned paths for display and log output.
+- CI / Release workflows: `windows-sdk` job in `.github/workflows/ci.yml` (MSVC build, `ctest` against fooyin `0.16.2` portable runtime, standalone core tests, `.fyplugin` layout check, `dumpbin /dependents` import allowlist, and `NativeLibrary::Load` Qt plugin export verification) and refactored `.github/workflows/release.yml` publishing combined Linux and Windows x64 `.fyplugin` bundles with a unified `SHA256SUMS.txt`.
+
+### Changed
+- `DrAnalyzer` (`foo_dr_meter v1.0.8` parity): normalize trailing partial blocks by actual frame count instead of zero-padding, compute whole-track channel RMS as the equal-weighted quadratic mean of block RMS values, average all channels (including `LFE` and `LFE2`) in multichannel Track DR calculations, and use `FC` as the default mono channel label.
+- `DrLogFormatter` (`foo_dr_meter v1.0.8` parity): format durations `>= 60 min` as `h:mm:ss`, `Dd h:mm:ss`, and `Wwk Dd h:mm:ss`, append a single trailing `Hz` on mixed `Samplerate:` footers, and sort mixed numeric footer lists (`Samplerate`, `Channels`, `Bits per sample`) in ascending order.
+- CI / Release / Docs: upgrade workflow actions to Node 24 (`actions/checkout@v7`, `actions/upload-artifact@v7`, `actions/download-artifact@v8`, `softprops/action-gh-release@v3`), generalize fooyin compatibility wording to `0.16.x`, and document Windows x64 `.fyplugin` installation and SDK source builds in `README.md`.
+
+### Fixed
+- `DrAnalyzer` (`foo_dr_meter v1.0.8` parity): fall back to the highest block peak (`p_(1)`) on sparse tracks where the second-highest block peak is zero, and exclude zero-RMS blocks from the `top20Rms` denominator while sizing the top-20% block count from total blocks.
+
 ## [0.3.0] - 2026-12-13
 
 ### Changed
@@ -84,7 +101,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-threaded offline `DrScanner` supporting standard lossless/lossy PCM, sample-exact CUE subsong slicing, and DSF/DSD64 decoding via Fooyin's `AudioLoader`.
 - `DrResultsDialog`, `DrProgressDialog`, multi-album directory log export (`DrLogExporter`), and safe `DYNAMIC RANGE` / `ALBUM DYNAMIC RANGE` tag writing (`DrTagWriter`).
 
-[Unreleased]: https://github.com/husubtw/fooyin-drmeter/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/husubtw/fooyin-drmeter/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/husubtw/fooyin-drmeter/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/husubtw/fooyin-drmeter/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/husubtw/fooyin-drmeter/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/husubtw/fooyin-drmeter/compare/v0.1.1...v0.1.2

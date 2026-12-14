@@ -25,30 +25,47 @@ See [docs/DR_SPEC.md](docs/DR_SPEC.md) for algorithm math and formatting rules.
 
 ## Compatibility & Requirements
 
-- **Tested platforms:** Linux with fooyin `0.16.x` (Arch Linux, Fedora 45, Ubuntu 24.04 SDK).
+- **Tested platforms:** Linux with fooyin `0.16.x` (Arch Linux, Fedora 45, Ubuntu 24.04 SDK) and Windows x64 (`fooyin 0.16.0` SDK with Qt `6.12` / MSVC, verified against `fooyin 0.16.2` runtime).
 - **Plugin ABI:** Native C++ binaries bind to the fooyin plugin IID (`org.fooyin.fooyin.plugin/2`) and Qt 6 ABI. Rebuild or reinstall after fooyin upgrades.
-- **Prebuilt releases:** GitHub Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on fooyin `0.16.x`. Build from source on Arch Linux, Fedora, or Flatpak.
-- **Build dependencies:** C++23 compiler with `<format>` (GCC 13+ or Clang; Debian 12 GCC 12 lacks `<format>`), CMake `>= 3.21`, Ninja, Qt `6.4+`, and fooyin `0.16.x` headers or SDK. Enabling tests (`-DBUILD_TESTING=ON`) requires GoogleTest.
-- **Untested platforms:** Windows and FreeBSD remain untested (PRs welcome).
+- **Prebuilt releases:** GitHub Release `.fyplugin` bundles ship for Ubuntu 24.04 x64 (`ubuntu24.04-fooyin0.16.0-qt6.4-x64`) and Windows x64 (`windows-x64-fooyin0.16.0-qt6.12`). Both target fooyin `0.16.x` (`org.fooyin.fooyin.plugin/2`). Build from source on Arch Linux, Fedora, or Flatpak. Windows ARM64 has no prebuilt bundle because upstream fooyin does not publish a Windows ARM64 SDK.
+- **Build dependencies:** C++23 compiler with `<format>` (GCC 13+, Clang, or MSVC; Debian 12 GCC 12 lacks `<format>`), CMake `>= 3.21`, Ninja, Qt 6 (`>= 6.4` on Linux, `6.12` matching the Windows SDK), and fooyin `0.16.x` headers or SDK. Enabling tests (`-DBUILD_TESTING=ON`) uses GoogleTest via `find_package` or falls back to `FetchContent` (`v1.16.0`).
+- **Untested platforms:** FreeBSD and Windows ARM64 remain untested (PRs welcome).
 
 ## Install
 
 | Method / Platform | Instructions |
 | --- | --- |
 | Prebuilt `.fyplugin` (Ubuntu 24.04 x64) | [Prebuilt `.fyplugin` (Ubuntu 24.04 x64)](#prebuilt-fyplugin-ubuntu-2404-x64) |
+| Prebuilt `.fyplugin` (Windows x64) | [Prebuilt `.fyplugin` (Windows x64)](#prebuilt-fyplugin-windows-x64) |
 | Arch Linux | [Arch Linux](#arch-linux) |
 | Fedora 45+ | [Fedora 45+](#fedora-45) |
 | Ubuntu 24.04 (fooyin SDK) | [Ubuntu 24.04 (fooyin SDK)](#ubuntu-2404-fooyin-sdk) |
+| Windows x64 (fooyin SDK) | [Windows x64 (fooyin SDK)](#windows-x64-fooyin-sdk) |
 | `.fyplugin` Bundle | [Build a `.fyplugin` Bundle](#build-a-fyplugin-bundle) |
 | Uninstall | [Uninstall](#uninstall) |
 
 ### Prebuilt `.fyplugin` (Ubuntu 24.04 x64)
 
 > [!IMPORTANT]
-> Release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on fooyin `0.16.x`. They do not load on Arch Linux, Fedora, or Flatpak; build from source on those systems.
+> Linux release `.fyplugin` bundles target Ubuntu 24.04 / Qt 6.4 (`x86_64`). Bundles built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) work on fooyin `0.16.x`. They do not load on Arch Linux, Fedora, or Flatpak; build from source on those systems.
 
-1. Download the `.fyplugin` archive and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases/latest).
-2. Verify the checksum: `sha256sum -c SHA256SUMS.txt`
+1. Download `fooyin-drmeter-<tag>-ubuntu24.04-fooyin0.16.0-qt6.4-x64.fyplugin` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases/latest).
+2. Verify the checksum: `sha256sum -c --ignore-missing SHA256SUMS.txt`
+3. Install in fooyin via **Settings → Plugins → Install...** (or drag and drop onto the Plugins page) and restart fooyin.
+
+### Prebuilt `.fyplugin` (Windows x64)
+
+> [!IMPORTANT]
+> Windows release `.fyplugin` bundles target Windows x64 / Qt `6.12` (MSVC), built against the `fooyin0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) for fooyin `0.16.x` (verified against `fooyin 0.16.2`). Windows ARM64 has no prebuilt bundle because upstream fooyin does not publish a Windows ARM64 SDK.
+
+1. Download `fooyin-drmeter-<tag>-windows-x64-fooyin0.16.0-qt6.12.fyplugin` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/husubtw/fooyin-drmeter/releases/latest).
+2. Verify the SHA-256 checksum in PowerShell against the matching line in `SHA256SUMS.txt`:
+
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\fooyin-drmeter-<tag>-windows-x64-fooyin0.16.0-qt6.12.fyplugin
+   Get-Content .\SHA256SUMS.txt
+   ```
+
 3. Install in fooyin via **Settings → Plugins → Install...** (or drag and drop onto the Plugins page) and restart fooyin.
 
 ### Arch Linux
@@ -103,6 +120,39 @@ cmake --install build-release --prefix ~/.local
 
 Builds against the `0.16.0` SDK (`org.fooyin.fooyin.plugin/2`) target fooyin `0.16.x`. These package names and SDK tarball match Ubuntu 24.04 (`noble`) SONAMEs. Debian 13 and other derivatives need matching distro packages or a local fooyin build.
 
+### Windows x64 (fooyin SDK)
+
+Open an MSVC x64 Developer PowerShell (or run `vcvars64.bat` before launching PowerShell) with CMake `>= 3.21`, Ninja, and Qt `6.12` (`msvc2022_64`, with `QT_ROOT_DIR` pointing to the Qt installation):
+
+```powershell
+git clone https://github.com/husubtw/fooyin-drmeter.git
+cd fooyin-drmeter
+
+curl.exe --fail --location --output fooyin-sdk.zip `
+  https://github.com/fooyin/fooyin/releases/download/v0.16.0/fooyin-sdk-0.16.0-windows-x64-msvc-qt6.12.zip
+(Get-FileHash -Algorithm SHA256 fooyin-sdk.zip).Hash.ToLowerInvariant() -eq `
+  '7cab6c55c7a725c7f0f9f0b5d2096362f20e6eb138ad015746d1285cc40eec01'
+Expand-Archive -Path fooyin-sdk.zip -DestinationPath . -Force
+$sdkDir = "$PWD/fooyin-sdk-0.16.0-windows-x64-msvc-qt6.12"
+
+# Development build + tests (RelWithDebInfo, /MD)
+cmake --preset dev `
+  "-DCMAKE_PREFIX_PATH=$sdkDir" `
+  "-DQt6_DIR=$env:QT_ROOT_DIR/lib/cmake/Qt6"
+cmake --build --preset dev
+
+# Release .fyplugin bundle
+cmake -S . -B build-bundle -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release `
+  -DBUILD_TESTING=OFF `
+  -DDRMETER_PACKAGE_BUNDLE=ON `
+  "-DCMAKE_PREFIX_PATH=$sdkDir" `
+  "-DQt6_DIR=$env:QT_ROOT_DIR/lib/cmake/Qt6"
+cmake --build build-bundle --target package_plugin
+```
+
+Use `Release` or `RelWithDebInfo` (`/MD` CRT) to match the Release fooyin SDK; MSVC `Debug` (`/MDd`) builds fail against Release fooyin and Qt DLLs. CMake writes `build-bundle\fooyin-drmeter-windows-x64.fyplugin`. To run `ctest --preset dev --output-on-failure`, prepend the fooyin runtime directory (`fooyin_core.dll`) and `$env:QT_ROOT_DIR\bin` to `$env:PATH`.
+
 ### Build a `.fyplugin` Bundle
 
 ```bash
@@ -115,7 +165,7 @@ cmake --build build-bundle --target package_plugin
 
 Pass `-DCMAKE_PREFIX_PATH="$PWD/fooyin-sdk"` when building against the SDK tarball.
 
-CMake writes `build-bundle/fooyin-drmeter-linux-x64.fyplugin`. Install it through **Settings → Plugins → Install...** on native packages or AppImage matching the host fooyin and Qt 6 ABI. Host-built bundles do not load in Flatpak, which requires building inside the matching `org.kde.Sdk` runtime.
+CMake writes `build-bundle/fooyin-drmeter-linux-x64.fyplugin` on Linux (or `build-bundle/fooyin-drmeter-windows-x64.fyplugin` on Windows). Install it through **Settings → Plugins → Install...** on native packages or AppImage matching the host fooyin and Qt 6 ABI. Host-built bundles do not load in Flatpak, which requires building inside the matching `org.kde.Sdk` runtime.
 
 ### Uninstall
 
@@ -140,7 +190,7 @@ Configure plugin options under **Settings → Advanced → Tools → DR Meter**:
 | Setting | Key | Options / Validation | Default |
 | --- | --- | --- | --- |
 | Album grouping pattern | `DrMeter/AlbumGroupingPattern` | Fooyin title formatting string (empty reverts to default) | `%album artist% \| %date% \| %album% \| %discnumber%` |
-| Log file name | `DrMeter/LogFileName` | Plain filename (no `/`, `\`, `:`, control chars, `.`, or `..`) | `foo_dr.txt` |
+| Log file name | `DrMeter/LogFileName` | Plain filename (no `/`, `\`, `:`, `<`, `>`, `"`, `\|`, `?`, `*`, control chars, trailing `.` or space, `.`, `..`, or Windows reserved device names) | `foo_dr.txt` |
 | Write ALBUM DYNAMIC RANGE for single-track albums | `DrMeter/WriteAlbumDrForSingleTrack` | Checkbox (`true` / `false`) | `true` |
 | Verbose results dialog | `DrMeter/VerboseDialog` | Checkbox (`true` / `false`) | `true` |
 
